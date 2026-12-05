@@ -1,0 +1,22 @@
+# Virtual environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# Downloaded models
+models/
+
+# Raw datasets & built databases
+LOINC/data/
+LOINC/db/
+SNOMED-CT/data/
+SNOMED-CT/db/
+*.sqlite
+*.sqlite.tmp
+*.usearch
+*.npy
+*.ckpt.json

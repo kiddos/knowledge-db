@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Build SQLite (relational/graph + FTS5) and USearch vector databases for SNOMED-CT and LOINC."""
+
+from __future__ import annotations
+
+import argparse
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
+
+from knowledge_db.embeddings import Qwen3Embedder
+from knowledge_db.loinc.builder import build_loinc_sqlite, build_loinc_vectors
+from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vectors
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Build SNOMED-CT and LOINC knowledge databases."
+    )
+    parser.add_argument(
+        "--target",
+        choices=("all", "snomed", "loinc"),
+        default="all",
+        help="Which knowledge database(s) to build",
+    )
+    parser.add_argument(
+        "--sqlite-only",
+        action="store_true",
+        help="Only build the SQLite + FTS5 relational/graph databases (skip vector embedding)",
+    )
+    parser.add_argument(
+        "--vectors-only",
+        action="store_true",
+        help="Only build vector embeddings + USearch indexes from existing SQLite summary tables",
+    )
+    parser.add_argument("--batch-size", type=int, default=96, help="GPU embedding batch size")
+    parser.add_argument("--chunk-size", type=int, default=4096, help="Checkpoint chunk size")
+    parser.add_argument("--device", default=None, help="Torch device override (e.g. cuda, cpu)")
+    args = parser.parse_args()
+
+    if args.sqlite_only and args.vectors_only:
+        parser.error("--sqlite-only and --vectors-only cannot be used together")
+
+    targets = ("loinc", "snomed") if args.target == "all" else (args.target,)
+
+    if not args.vectors_only:
+        if "loinc" in targets:
+            build_loinc_sqlite()
+        if "snomed" in targets:
+            build_snomed_sqlite()
+
+    if not args.sqlite_only:
+        embedder = Qwen3Embedder(device=args.device)
+        if "loinc" in targets:
+            build_loinc_vectors(
+                embedder=embedder,
+                batch_size=args.batch_size,
+                chunk_size=args.chunk_size,
+            )
+        if "snomed" in targets:
+            build_snomed_vectors(
+                embedder=embedder,
+                batch_size=args.batch_size,
+                chunk_size=args.chunk_size,
+            )
+
+
+if __name__ == "__main__":
+    main()

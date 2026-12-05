@@ -1,0 +1,666 @@
+{
+  "snomed": [
+    {
+      "id": "sct_dm2_en",
+      "lang": "en",
+      "query": "type 2 diabetes mellitus",
+      "expected_any": ["44054006"]
+    },
+    {
+      "id": "sct_dm2_zh",
+      "lang": "zh-TW",
+      "query": "第二型糖尿病",
+      "expected_any": ["44054006"]
+    },
+    {
+      "id": "sct_ami_en",
+      "lang": "en",
+      "query": "acute myocardial infarction",
+      "expected_any": ["57054005"]
+    },
+    {
+      "id": "sct_ami_zh",
+      "lang": "zh-TW",
+      "query": "急性心肌梗塞",
+      "expected_any": ["57054005"]
+    },
+    {
+      "id": "sct_pneumonia_en",
+      "lang": "en",
+      "query": "pneumonia",
+      "expected_any": ["233604007"]
+    },
+    {
+      "id": "sct_pneumonia_zh",
+      "lang": "zh-TW",
+      "query": "肺炎",
+      "expected_any": ["233604007"]
+    },
+    {
+      "id": "sct_htn_zh",
+      "lang": "zh-TW",
+      "query": "高血壓",
+      "expected_any": ["38341003"]
+    },
+    {
+      "id": "sct_appendectomy_zh",
+      "lang": "zh-TW",
+      "query": "闌尾切除術",
+      "expected_any": ["80146002"]
+    },
+    {
+      "id": "sct_metformin_mixed",
+      "lang": "mixed",
+      "query": "metformin 二甲雙胍",
+      "expected_any": ["372567009", "109081006"]
+    },
+    {
+      "id": "sct_chest_pain_zh",
+      "lang": "zh-TW",
+      "query": "胸痛",
+      "expected_any": ["29857009"]
+    },
+    {
+      "id": "sct_asthma_zh",
+      "lang": "zh-TW",
+      "query": "氣喘",
+      "expected_any": ["195967001"]
+    },
+    {
+      "id": "sct_ckd_zh",
+      "lang": "zh-TW",
+      "query": "慢性腎臟病",
+      "expected_any": ["709044004"]
+    },
+    {
+      "id": "sct_left_kidney_zh",
+      "lang": "zh-TW",
+      "query": "左腎臟結構",
+      "expected_any": ["18639004"]
+    },
+    {
+      "id": "sct_exact_id",
+      "lang": "code",
+      "query": "44054006",
+      "expected_any": ["44054006"]
+    },
+    {
+      "id": "sct_essential_htn_en",
+      "lang": "en",
+      "query": "essential hypertension",
+      "expected_any": ["59621000"]
+    },
+    {
+      "id": "sct_heart_failure_en",
+      "lang": "en",
+      "query": "heart failure",
+      "expected_any": ["84114007"]
+    },
+    {
+      "id": "sct_heart_failure_zh",
+      "lang": "zh-TW",
+      "query": "心臟衰竭",
+      "expected_any": ["84114007"]
+    },
+    {
+      "id": "sct_afib_en",
+      "lang": "en",
+      "query": "atrial fibrillation",
+      "expected_any": ["49436004"]
+    },
+    {
+      "id": "sct_afib_zh",
+      "lang": "zh-TW",
+      "query": "心房顫動",
+      "expected_any": ["49436004"]
+    },
+    {
+      "id": "sct_cerebral_infarction_zh",
+      "lang": "zh-TW",
+      "query": "腦梗塞",
+      "expected_any": ["432504007"]
+    },
+    {
+      "id": "sct_copd_en",
+      "lang": "en",
+      "query": "chronic obstructive lung disease",
+      "expected_any": ["13645005"]
+    },
+    {
+      "id": "sct_pe_en",
+      "lang": "en",
+      "query": "pulmonary embolism",
+      "expected_any": ["59282003"]
+    },
+    {
+      "id": "sct_pe_zh",
+      "lang": "zh-TW",
+      "query": "肺栓塞",
+      "expected_any": ["59282003"]
+    },
+    {
+      "id": "sct_gerd_en",
+      "lang": "en",
+      "query": "gastroesophageal reflux disease",
+      "expected_any": ["235595009"]
+    },
+    {
+      "id": "sct_gerd_zh",
+      "lang": "zh-TW",
+      "query": "胃食道逆流",
+      "expected_any": ["235595009"]
+    },
+    {
+      "id": "sct_peptic_ulcer_zh",
+      "lang": "zh-TW",
+      "query": "消化性潰瘍",
+      "expected_any": ["13200003"]
+    },
+    {
+      "id": "sct_appendicitis_en",
+      "lang": "en",
+      "query": "acute appendicitis",
+      "expected_any": ["85189001"]
+    },
+    {
+      "id": "sct_cirrhosis_zh",
+      "lang": "zh-TW",
+      "query": "肝硬化",
+      "expected_any": ["19943007"]
+    },
+    {
+      "id": "sct_oa_en",
+      "lang": "en",
+      "query": "osteoarthritis",
+      "expected_any": ["396275006"]
+    },
+    {
+      "id": "sct_ra_zh",
+      "lang": "zh-TW",
+      "query": "類風濕性關節炎",
+      "expected_any": ["69896004"]
+    },
+    {
+      "id": "sct_osteoporosis_zh",
+      "lang": "zh-TW",
+      "query": "骨質疏鬆症",
+      "expected_any": ["64859006"]
+    },
+    {
+      "id": "sct_gout_zh",
+      "lang": "zh-TW",
+      "query": "痛風",
+      "expected_any": ["90560007"]
+    },
+    {
+      "id": "sct_migraine_zh",
+      "lang": "zh-TW",
+      "query": "偏頭痛",
+      "expected_any": ["37796009"]
+    },
+    {
+      "id": "sct_epilepsy_zh",
+      "lang": "zh-TW",
+      "query": "癲癇",
+      "expected_any": ["84757009"]
+    },
+    {
+      "id": "sct_alzheimer_zh",
+      "lang": "zh-TW",
+      "query": "阿茲海默症",
+      "expected_any": ["26929004"]
+    },
+    {
+      "id": "sct_mdd_en",
+      "lang": "en",
+      "query": "major depressive disorder",
+      "expected_any": ["370143000"]
+    },
+    {
+      "id": "sct_schizophrenia_zh",
+      "lang": "zh-TW",
+      "query": "思覺失調症",
+      "expected_any": ["58214004"]
+    },
+    {
+      "id": "sct_anemia_zh",
+      "lang": "zh-TW",
+      "query": "貧血",
+      "expected_any": ["271737000"]
+    },
+    {
+      "id": "sct_ida_en",
+      "lang": "en",
+      "query": "iron deficiency anemia",
+      "expected_any": ["87522002"]
+    },
+    {
+      "id": "sct_sepsis_zh",
+      "lang": "zh-TW",
+      "query": "敗血症",
+      "expected_any": ["91302008"]
+    },
+    {
+      "id": "sct_covid19_en",
+      "lang": "en",
+      "query": "COVID-19",
+      "expected_any": ["840539006"]
+    },
+    {
+      "id": "sct_fever_zh",
+      "lang": "zh-TW",
+      "query": "發燒",
+      "expected_any": ["386661006"]
+    },
+    {
+      "id": "sct_headache_en",
+      "lang": "en",
+      "query": "headache",
+      "expected_any": ["25064002"]
+    },
+    {
+      "id": "sct_dyspnea_zh",
+      "lang": "zh-TW",
+      "query": "呼吸困難",
+      "expected_any": ["267036007"]
+    },
+    {
+      "id": "sct_cough_zh",
+      "lang": "zh-TW",
+      "query": "咳嗽",
+      "expected_any": ["49727002"]
+    },
+    {
+      "id": "sct_diarrhea_zh",
+      "lang": "zh-TW",
+      "query": "腹瀉",
+      "expected_any": ["62315008"]
+    },
+    {
+      "id": "sct_cholecystectomy_zh",
+      "lang": "zh-TW",
+      "query": "膽囊切除術",
+      "expected_any": ["38102005"]
+    },
+    {
+      "id": "sct_colonoscopy_en",
+      "lang": "en",
+      "query": "colonoscopy",
+      "expected_any": ["73761001"]
+    },
+    {
+      "id": "sct_hemodialysis_zh",
+      "lang": "zh-TW",
+      "query": "血液透析",
+      "expected_any": ["302497006"]
+    },
+    {
+      "id": "sct_csection_zh",
+      "lang": "zh-TW",
+      "query": "剖腹產",
+      "expected_any": ["11466000"]
+    },
+    {
+      "id": "sct_insulin_zh",
+      "lang": "zh-TW",
+      "query": "胰島素",
+      "expected_any": ["67866001"]
+    },
+    {
+      "id": "sct_aspirin_en",
+      "lang": "en",
+      "query": "aspirin",
+      "expected_any": ["387458008"]
+    },
+    {
+      "id": "sct_warfarin_mixed",
+      "lang": "mixed",
+      "query": "warfarin 華法林",
+      "expected_any": ["372756006"]
+    },
+    {
+      "id": "sct_liver_zh",
+      "lang": "zh-TW",
+      "query": "肝臟結構",
+      "expected_any": ["10200004"]
+    },
+    {
+      "id": "sct_exact_id_hf",
+      "lang": "code",
+      "query": "84114007",
+      "expected_any": ["84114007"]
+    }
+  ],
+  "loinc": [
+    {
+      "id": "loinc_hba1c_en",
+      "lang": "en",
+      "query": "Hemoglobin A1c in Blood",
+      "expected_any": ["4548-4", "17856-6", "59261-8"]
+    },
+    {
+      "id": "loinc_hba1c_zh",
+      "lang": "zh-TW",
+      "query": "糖化血色素",
+      "expected_any": ["4548-4", "17856-6", "59261-8"]
+    },
+    {
+      "id": "loinc_fasting_glucose_en",
+      "lang": "en",
+      "query": "fasting glucose serum or plasma",
+      "expected_any": ["1558-6"]
+    },
+    {
+      "id": "loinc_fasting_glucose_zh",
+      "lang": "zh-TW",
+      "query": "空腹血糖 血清",
+      "expected_any": ["1558-6"]
+    },
+    {
+      "id": "loinc_creatinine_zh",
+      "lang": "zh-TW",
+      "query": "血清肌酸酐",
+      "expected_any": ["2160-0"]
+    },
+    {
+      "id": "loinc_egfr_mixed",
+      "lang": "mixed",
+      "query": "腎絲球過濾率 eGFR 血清",
+      "expected_any": ["62238-1", "98979-8", "77147-7", "48642-3", "48643-1", "94677-2", "98980-6"]
+    },
+    {
+      "id": "loinc_tsh_zh",
+      "lang": "zh-TW",
+      "query": "甲狀腺刺激素 TSH 血清",
+      "expected_any": ["3016-3", "11580-8"]
+    },
+    {
+      "id": "loinc_alt_mixed",
+      "lang": "mixed",
+      "query": "ALT 丙胺酸轉胺酶 血清",
+      "expected_any": ["1742-6"]
+    },
+    {
+      "id": "loinc_cbc_zh",
+      "lang": "zh-TW",
+      "query": "全血球計數檢查",
+      "expected_any": ["58410-2", "57021-8"]
+    },
+    {
+      "id": "loinc_cxr_zh",
+      "lang": "zh-TW",
+      "query": "胸部X光檢查",
+      "expected_any": ["30745-4", "36554-4", "36643-5", "30746-2"]
+    },
+    {
+      "id": "loinc_sbp_zh",
+      "lang": "zh-TW",
+      "query": "收縮壓",
+      "expected_any": ["8480-6"]
+    },
+    {
+      "id": "loinc_hb_zh",
+      "lang": "zh-TW",
+      "query": "血紅素 全血",
+      "expected_any": ["718-7"]
+    },
+    {
+      "id": "loinc_exact_code",
+      "lang": "code",
+      "query": "8480-6",
+      "expected_any": ["8480-6"]
+    },
+    {
+      "id": "loinc_dbp_en",
+      "lang": "en",
+      "query": "diastolic blood pressure",
+      "expected_any": ["8462-4"]
+    },
+    {
+      "id": "loinc_dbp_zh",
+      "lang": "zh-TW",
+      "query": "舒張壓",
+      "expected_any": ["8462-4"]
+    },
+    {
+      "id": "loinc_sodium_en",
+      "lang": "en",
+      "query": "sodium serum or plasma",
+      "expected_any": ["2951-2"]
+    },
+    {
+      "id": "loinc_sodium_zh",
+      "lang": "zh-TW",
+      "query": "血清鈉",
+      "expected_any": ["2951-2"]
+    },
+    {
+      "id": "loinc_potassium_en",
+      "lang": "en",
+      "query": "potassium serum or plasma",
+      "expected_any": ["2823-3"]
+    },
+    {
+      "id": "loinc_potassium_zh",
+      "lang": "zh-TW",
+      "query": "血清鉀",
+      "expected_any": ["2823-3"]
+    },
+    {
+      "id": "loinc_chloride_en",
+      "lang": "en",
+      "query": "chloride serum or plasma",
+      "expected_any": ["2075-0"]
+    },
+    {
+      "id": "loinc_bun_en",
+      "lang": "en",
+      "query": "urea nitrogen serum or plasma",
+      "expected_any": ["3094-0"]
+    },
+    {
+      "id": "loinc_bun_zh",
+      "lang": "zh-TW",
+      "query": "血中尿素氮 血清",
+      "expected_any": ["3094-0"]
+    },
+    {
+      "id": "loinc_calcium_zh",
+      "lang": "zh-TW",
+      "query": "血清鈣",
+      "expected_any": ["17861-6"]
+    },
+    {
+      "id": "loinc_glucose_en",
+      "lang": "en",
+      "query": "glucose serum or plasma",
+      "expected_any": ["2345-7"]
+    },
+    {
+      "id": "loinc_total_bilirubin_en",
+      "lang": "en",
+      "query": "total bilirubin serum or plasma",
+      "expected_any": ["1975-2"]
+    },
+    {
+      "id": "loinc_total_bilirubin_zh",
+      "lang": "zh-TW",
+      "query": "總膽紅素 血清",
+      "expected_any": ["1975-2"]
+    },
+    {
+      "id": "loinc_alp_en",
+      "lang": "en",
+      "query": "alkaline phosphatase serum or plasma",
+      "expected_any": ["6768-6"]
+    },
+    {
+      "id": "loinc_ast_mixed",
+      "lang": "mixed",
+      "query": "AST 天門冬胺酸轉胺酶 血清",
+      "expected_any": ["1920-8"]
+    },
+    {
+      "id": "loinc_albumin_en",
+      "lang": "en",
+      "query": "albumin serum or plasma",
+      "expected_any": ["1751-7"]
+    },
+    {
+      "id": "loinc_albumin_zh",
+      "lang": "zh-TW",
+      "query": "白蛋白 血清",
+      "expected_any": ["1751-7"]
+    },
+    {
+      "id": "loinc_cholesterol_zh",
+      "lang": "zh-TW",
+      "query": "總膽固醇 血清",
+      "expected_any": ["2093-3"]
+    },
+    {
+      "id": "loinc_ldl_en",
+      "lang": "en",
+      "query": "LDL cholesterol serum or plasma",
+      "expected_any": ["2089-1", "18262-6", "13457-7"]
+    },
+    {
+      "id": "loinc_hdl_en",
+      "lang": "en",
+      "query": "HDL cholesterol serum or plasma",
+      "expected_any": ["2085-9"]
+    },
+    {
+      "id": "loinc_triglyceride_zh",
+      "lang": "zh-TW",
+      "query": "三酸甘油酯 血清",
+      "expected_any": ["2571-8"]
+    },
+    {
+      "id": "loinc_uric_acid_zh",
+      "lang": "zh-TW",
+      "query": "尿酸 血清",
+      "expected_any": ["3084-1"]
+    },
+    {
+      "id": "loinc_crp_mixed",
+      "lang": "mixed",
+      "query": "CRP C反應蛋白 血清",
+      "expected_any": ["1988-5"]
+    },
+    {
+      "id": "loinc_troponin_i_en",
+      "lang": "en",
+      "query": "cardiac troponin I serum or plasma",
+      "expected_any": ["10839-9", "89579-7"]
+    },
+    {
+      "id": "loinc_ferritin_en",
+      "lang": "en",
+      "query": "ferritin serum or plasma",
+      "expected_any": ["2276-4"]
+    },
+    {
+      "id": "loinc_free_t4_en",
+      "lang": "en",
+      "query": "free thyroxine T4 serum or plasma",
+      "expected_any": ["3024-7"]
+    },
+    {
+      "id": "loinc_psa_en",
+      "lang": "en",
+      "query": "prostate specific antigen serum or plasma",
+      "expected_any": ["2857-1"]
+    },
+    {
+      "id": "loinc_wbc_en",
+      "lang": "en",
+      "query": "leukocytes count in blood",
+      "expected_any": ["6690-2", "26464-8"]
+    },
+    {
+      "id": "loinc_platelet_zh",
+      "lang": "zh-TW",
+      "query": "血小板計數 血液",
+      "expected_any": ["777-3", "26515-7"]
+    },
+    {
+      "id": "loinc_hematocrit_en",
+      "lang": "en",
+      "query": "hematocrit of blood",
+      "expected_any": ["4544-3", "20570-8"]
+    },
+    {
+      "id": "loinc_pt_en",
+      "lang": "en",
+      "query": "prothrombin time PT",
+      "expected_any": ["5902-2"]
+    },
+    {
+      "id": "loinc_inr_en",
+      "lang": "en",
+      "query": "INR coagulation assay",
+      "expected_any": ["6301-6", "34714-6"]
+    },
+    {
+      "id": "loinc_aptt_en",
+      "lang": "en",
+      "query": "aPTT coagulation assay",
+      "expected_any": ["14979-9", "3173-2"]
+    },
+    {
+      "id": "loinc_blood_culture_zh",
+      "lang": "zh-TW",
+      "query": "血液細菌培養",
+      "expected_any": ["600-7"]
+    },
+    {
+      "id": "loinc_hbsag_en",
+      "lang": "en",
+      "query": "hepatitis B surface antigen serum",
+      "expected_any": ["5195-3", "7905-3"]
+    },
+    {
+      "id": "loinc_covid19_en",
+      "lang": "en",
+      "query": "SARS-CoV-2 RNA respiratory specimen",
+      "expected_any": ["94500-6"]
+    },
+    {
+      "id": "loinc_heart_rate_zh",
+      "lang": "zh-TW",
+      "query": "心率",
+      "expected_any": ["8867-4"]
+    },
+    {
+      "id": "loinc_body_temp_zh",
+      "lang": "zh-TW",
+      "query": "體溫",
+      "expected_any": ["8310-5"]
+    },
+    {
+      "id": "loinc_body_weight_zh",
+      "lang": "zh-TW",
+      "query": "體重",
+      "expected_any": ["29463-7"]
+    },
+    {
+      "id": "loinc_bmi_en",
+      "lang": "en",
+      "query": "body mass index BMI",
+      "expected_any": ["39156-5"]
+    },
+    {
+      "id": "loinc_spo2_en",
+      "lang": "en",
+      "query": "oxygen saturation pulse oximetry",
+      "expected_any": ["59408-5", "2708-6"]
+    },
+    {
+      "id": "loinc_exact_code_creatinine",
+      "lang": "code",
+      "query": "2160-0",
+      "expected_any": ["2160-0"]
+    }
+  ]
+}

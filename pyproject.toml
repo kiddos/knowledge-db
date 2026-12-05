@@ -1,0 +1,34 @@
+[project]
+name = "knowledge-db"
+version = "0.1.0"
+description = "Bilingual (English + Traditional Chinese) hybrid vector and graph knowledge databases and API for SNOMED-CT and LOINC"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.9.0",
+    "numpy>=1.26.0",
+    "usearch>=2.16.0",
+    "torch>=2.5.0",
+    "transformers>=4.51.0",
+    "safetensors>=0.4.5",
+    "huggingface-hub>=0.26.0",
+    "opencc-python-reimplemented>=0.1.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "httpx>=0.27.0",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

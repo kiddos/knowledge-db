@@ -1,0 +1,513 @@
+"""End-to-end unit and API tests using synthetic SNOMED-CT RF2 and LOINC CSV fixtures."""
+
+from __future__ import annotations
+
+import pathlib
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from knowledge_db.api import create_app
+from knowledge_db.client import KnowledgeDBClient
+from knowledge_db.config import EMBED_DIM
+from knowledge_db.loinc.builder import build_loinc_sqlite, build_loinc_vectors
+from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vectors
+
+
+class DeterministicFakeEmbedder:
+    model_id = "fake-qwen3-embedding"
+
+    def encode(
+        self,
+        texts,
+        batch_size=64,
+        sort_by_length=True,
+        return_dtype=np.float16,
+    ):
+        vecs = np.zeros((len(texts), EMBED_DIM), dtype=np.float32)
+        for i, text in enumerate(texts):
+            low = text.lower()
+            for j in range(len(low)):
+                ch = ord(low[j]) % EMBED_DIM
+                vecs[i, ch] += 1.0
+                if j + 1 < len(low):
+                    bg = (ord(low[j]) * 131 + ord(low[j + 1])) % EMBED_DIM
+                    vecs[i, bg] += 2.0
+            norm = np.linalg.norm(vecs[i])
+            if norm > 0:
+                vecs[i] /= norm
+        return vecs.astype(return_dtype)
+
+    def encode_query(self, query: str, instruction: str) -> np.ndarray:
+        return self.encode([query], return_dtype=np.float32)[0]
+
+
+class DeterministicFakeReranker:
+    def score(self, query: str, documents, instruction: str) -> list[float]:
+        q_chars = set(query.lower())
+        scores = []
+        for doc in documents:
+            overlap = len(q_chars & set(doc.lower()))
+            scores.append(round(min(0.99, overlap / max(len(q_chars), 1)), 4))
+        return scores
+
+
+def _write_snomed_fixture(base_dir: pathlib.Path) -> pathlib.Path:
+    rel_dir = base_dir / "SnomedCT_Test_20230131" / "Snapshot"
+    term_dir = rel_dir / "Terminology"
+    lang_dir = rel_dir / "Refset" / "Language"
+    map_dir = rel_dir / "Refset" / "Map"
+    content_dir = rel_dir / "Refset" / "Content"
+    for d in (term_dir, lang_dir, map_dir, content_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    (term_dir / "sct2_Concept_Snapshot_INT_20230131.txt").write_text(
+        "\n".join(
+            [
+                "id\teffectiveTime\tactive\tmoduleId\tdefinitionStatusId",
+                "138875005\t20230131\t1\t900000000000207008\t900000000000074008",
+                "404684003\t20230131\t1\t900000000000207008\t900000000000074008",
+                "73211009\t20230131\t1\t900000000000207008\t900000000000074008",
+                "44054006\t20230131\t1\t900000000000207008\t900000000000073002",
+                "190330002\t20230131\t0\t900000000000207008\t900000000000074008",
+                "363698007\t20230131\t1\t900000000000012004\t900000000000074008",
+                "113331007\t20230131\t1\t900000000000207008\t900000000000074008",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    (term_dir / "sct2_Description_Snapshot-en_INT_20230131.txt").write_text(
+        "\n".join(
+            [
+                "id\teffectiveTime\tactive\tmoduleId\tconceptId\tlanguageCode\ttypeId\tterm\tcaseSignificanceId",
+                "1\t20230131\t1\t900000000000207008\t138875005\ten\t900000000000003001\tSNOMED CT Concept (SNOMED RT+CTV3)\t900000000000448009",
+                "2\t20230131\t1\t900000000000207008\t404684003\ten\t900000000000003001\tClinical finding (finding)\t900000000000448009",
+                "3\t20230131\t1\t900000000000207008\t404684003\ten\t900000000000013009\tClinical finding\t900000000000448009",
+                "4\t20230131\t1\t900000000000207008\t73211009\ten\t900000000000003001\tDiabetes mellitus (disorder)\t900000000000448009",
+                "5\t20230131\t1\t900000000000207008\t73211009\ten\t900000000000013009\tDiabetes mellitus\t900000000000448009",
+                "6\t20230131\t1\t900000000000207008\t44054006\ten\t900000000000003001\tDiabetes mellitus type 2 (disorder)\t900000000000448009",
+                "7\t20230131\t1\t900000000000207008\t44054006\ten\t900000000000013009\tType 2 diabetes mellitus\t900000000000448009",
+                "8\t20230131\t1\t900000000000207008\t44054006\ten\t900000000000013009\tNon-insulin dependent diabetes\t900000000000448009",
+                # Retired concept keeping active=1 description (RF2 caveat!)
+                "9\t20230131\t1\t900000000000207008\t190330002\ten\t900000000000003001\tLegacy non-insulin diabetes (disorder)\t900000000000448009",
+                "10\t20230131\t1\t900000000000012004\t363698007\ten\t900000000000003001\tFinding site (attribute)\t900000000000448009",
+                "11\t20230131\t1\t900000000000012004\t363698007\ten\t900000000000013009\tFinding site\t900000000000448009",
+                "12\t20230131\t1\t900000000000207008\t113331007\ten\t900000000000003001\tStructure of endocrine system (body structure)\t900000000000448009",
+                "13\t20230131\t1\t900000000000207008\t113331007\ten\t900000000000013009\tEndocrine system structure\t900000000000448009",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    (lang_dir / "der2_cRefset_LanguageSnapshot-en_INT_20230131.txt").write_text(
+        "\n".join(
+            [
+                "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\tacceptabilityId",
+                "l1\t20230131\t1\t900000000000207008\t900000000000509007\t3\t900000000000548007",
+                "l2\t20230131\t1\t900000000000207008\t900000000000509007\t5\t900000000000548007",
+                "l3\t20230131\t1\t900000000000207008\t900000000000509007\t7\t900000000000548007",
+                "l4\t20230131\t1\t900000000000207008\t900000000000509007\t11\t900000000000548007",
+                "l5\t20230131\t1\t900000000000207008\t900000000000509007\t13\t900000000000548007",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    (term_dir / "sct2_Relationship_Snapshot_INT_20230131.txt").write_text(
+        "\n".join(
+            [
+                "id\teffectiveTime\tactive\tmoduleId\tsourceId\tdestinationId\trelationshipGroup\ttypeId\tcharacteristicTypeId\tmodifierId",
+                "r1\t20230131\t1\t900000000000207008\t404684003\t138875005\t0\t116680003\t900000000000011006\t900000000000451002",
+                "r2\t20230131\t1\t900000000000207008\t73211009\t404684003\t0\t116680003\t900000000000011006\t900000000000451002",
+                "r3\t20230131\t1\t900000000000207008\t44054006\t73211009\t0\t116680003\t900000000000011006\t900000000000451002",
+                "r4\t20230131\t1\t900000000000207008\t44054006\t113331007\t1\t363698007\t900000000000011006\t900000000000451002",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    (term_dir / "sct2_RelationshipConcreteValues_Snapshot_INT_20230131.txt").write_text(
+        "id\teffectiveTime\tactive\tmoduleId\tsourceId\tvalue\trelationshipGroup\ttypeId\tcharacteristicTypeId\tmodifierId\n",
+        encoding="utf-8",
+    )
+    (term_dir / "sct2_TextDefinition_Snapshot-en_INT_20230131.txt").write_text(
+        "id\teffectiveTime\tactive\tmoduleId\tconceptId\tlanguageCode\ttypeId\tterm\tcaseSignificanceId\n",
+        encoding="utf-8",
+    )
+    (map_dir / "der2_iisssccRefset_ExtendedMapSnapshot_INT_20230131.txt").write_text(
+        "\n".join(
+            [
+                "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\tmapGroup\tmapPriority\tmapRule\tmapAdvice\tmapTarget\tcorrelationId\tmapCategoryId",
+                "m1\t20230131\t1\t449080006\t447562003\t44054006\t1\t1\tTRUE\tALWAYS E11.9\tE11.9\t447561005\t447637006",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (map_dir / "der2_sRefset_SimpleMapSnapshot_INT_20230131.txt").write_text(
+        "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\tmapTarget\n",
+        encoding="utf-8",
+    )
+    (content_dir / "der2_cRefset_AttributeValueSnapshot_INT_20230131.txt").write_text(
+        "\n".join(
+            [
+                "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\tvalueId",
+                "av1\t20230131\t1\t900000000000207008\t900000000000489007\t190330002\t900000000000495008",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (content_dir / "der2_cRefset_AssociationSnapshot_INT_20230131.txt").write_text(
+        "\n".join(
+            [
+                "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\ttargetComponentId",
+                "as1\t20230131\t1\t900000000000207008\t900000000000526001\t190330002\t44054006",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return base_dir
+
+
+def _write_loinc_fixture(base_dir: pathlib.Path) -> pathlib.Path:
+    (base_dir / "LoincTable").mkdir(parents=True, exist_ok=True)
+    for sub in (
+        "PartFile",
+        "AnswerFile",
+        "PanelsAndForms",
+        "GroupFile",
+        "ComponentHierarchyBySystem",
+        "ConsumerName",
+        "DocumentOntology",
+        "LoincRsnaRadiologyPlaybook",
+        "LoincIeeeMedicalDeviceCodeMappingTable",
+        "LoincUniversalLabOrdersValueSet",
+        "LinguisticVariants",
+    ):
+        (base_dir / "AccessoryFiles" / sub).mkdir(parents=True, exist_ok=True)
+
+    loinc_header = (
+        "LOINC_NUM,COMPONENT,PROPERTY,TIME_ASPCT,SYSTEM,SCALE_TYP,METHOD_TYP,CLASS,"
+        "VersionLastChanged,CHNG_TYPE,DefinitionDescription,STATUS,CONSUMER_NAME,CLASSTYPE,"
+        "FORMULA,EXMPL_ANSWERS,SURVEY_QUEST_TEXT,SURVEY_QUEST_SRC,UNITSREQUIRED,RELATEDNAMES2,"
+        "SHORTNAME,ORDER_OBS,HL7_FIELD_SUBFIELD_ID,EXTERNAL_COPYRIGHT_NOTICE,EXAMPLE_UNITS,"
+        "LONG_COMMON_NAME,EXAMPLE_UCUM_UNITS,STATUS_REASON,STATUS_TEXT,CHANGE_REASON_PUBLIC,"
+        "COMMON_TEST_RANK,COMMON_ORDER_RANK,HL7_ATTACHMENT_STRUCTURE,EXTERNAL_COPYRIGHT_LINK,"
+        "PanelType,AskAtOrderEntry,AssociatedObservations,VersionFirstReleased,ValidHL7AttachmentRequest,DisplayName"
+    )
+    (base_dir / "LoincTable" / "Loinc.csv").write_text(
+        "\n".join(
+            [
+                loinc_header,
+                '"4548-4","Hemoglobin A1c/Hemoglobin.total","MFr","Pt","Bld","Qn","","CHEM","2.83","ADD","","ACTIVE","","1","","","","","Y","HbA1c; Glycated hemoglobin","Hgb A1c MFr Bld","Both","","","%","Hemoglobin A1c/Hemoglobin.total in Blood","%","","","","1","1","","","","","","1.0","","Hemoglobin A1c (Blood)"',
+                '"58410-2","CBC panel - Blood","Panel","Pt","Bld","-","Automated count","HEM/BC","2.83","ADD","","ACTIVE","","1","","","","","N","Complete blood count","CBC panel - Bld Auto","Order","","","","CBC panel - Blood by Automated count","","","","1","1","","","Panel","","","2.40","","CBC panel"',
+                '"718-7","Hemoglobin","MCnc","Pt","Bld","Qn","","HEM/BC","2.83","ADD","","ACTIVE","","1","","","","","Y","Hgb","Hgb Bld-mCnc","Both","","","g/dL","Hemoglobin [Mass/volume] in Blood","g/dL","","","","1","1","","","","","","1.0","","Hemoglobin (Blood)"',
+                '"33914-3","Glomerular filtration rate","ArVRat","Pt","Ser/Plas","Qn","MDRD","CHEM","2.83","ADD","","DISCOURAGED","","1","","","","","Y","eGFR","GFR SerPl MDRD","Observation","","","","Glomerular filtration rate by MDRD","mL/min/1.73m2","","","","0","0","","","","","","2.17","","eGFR MDRD"',
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (base_dir / "LoincTable" / "MapTo.csv").write_text(
+        '"LOINC","MAP_TO","COMMENT"\n"33914-3","62238-1","Use CKD-EPI"\n',
+        encoding="utf-8",
+    )
+    (base_dir / "LoincTable" / "SourceOrganization.csv").write_text(
+        '"COPYRIGHT_ID","NAME","COPYRIGHT","TERMS_OF_USE","URL"\n', encoding="utf-8"
+    )
+    (base_dir / "AccessoryFiles" / "ConsumerName" / "ConsumerName.csv").write_text(
+        '"LoincNumber","ConsumerName"\n"4548-4","Hemoglobin A1c test"\n',
+        encoding="utf-8",
+    )
+    (base_dir / "AccessoryFiles" / "PartFile" / "Part.csv").write_text(
+        '"PartNumber","PartTypeName","PartName","PartDisplayName","Status"\n"LP16413-4","COMPONENT","Hemoglobin A1c","Hemoglobin A1c","ACTIVE"\n',
+        encoding="utf-8",
+    )
+    (base_dir / "AccessoryFiles" / "PartFile" / "LoincPartLink_Primary.csv").write_text(
+        '"LoincNumber","LongCommonName","PartNumber","PartName","PartCodeSystem","PartTypeName","LinkTypeName","Property"\n"4548-4","Hemoglobin A1c/Hemoglobin.total in Blood","LP16413-4","Hemoglobin A1c","http://loinc.org","COMPONENT","Primary",""\n',
+        encoding="utf-8",
+    )
+    (base_dir / "AccessoryFiles" / "PartFile" / "PartRelatedCodeMapping.csv").write_text(
+        '"PartNumber","PartName","PartTypeName","ExtCodeId","ExtCodeDisplayName","ExtCodeSystem","Equivalence","ContentOrigin","ExtCodeSystemVersion","ExtCodeSystemCopyrightNotice"\n"LP16413-4","Hemoglobin A1c","COMPONENT","44054006","Diabetes related test","http://snomed.info/sct","relatedto","LN","",""\n',
+        encoding="utf-8",
+    )
+    (base_dir / "AccessoryFiles" / "PanelsAndForms" / "PanelsAndForms.csv").write_text(
+        '"ParentId","ParentLoinc","ParentName","ID","SEQUENCE","Loinc","LoincName","DisplayNameForForm","ObservationRequiredInPanel","ObservationIdInForm","SkipLogicHelpText","DefaultValue","EntryType","DataTypeInForm","DataTypeSource","AnswerSequenceOverride","ConditionForInclusion","AllowableAlternative","ObservationCategory","Context","ConsistencyChecks","RelevanceEquation","CodingInstructions","QuestionCardinality","AnswerCardinality","AnswerListIdOverride","AnswerListTypeOverride","EXTERNAL_COPYRIGHT_NOTICE","AdditionalCopyright"\n"1","58410-2","CBC panel - Blood","1","0","58410-2","CBC panel - Blood","","R","","","","","","","","","","","","","","","","","","","",""\n"1","58410-2","CBC panel - Blood","2","1","718-7","Hemoglobin [Mass/volume] in Blood","Hemoglobin","R","","","","","","","","","","","","","","","","","","","",""\n',
+        encoding="utf-8",
+    )
+    (
+        base_dir
+        / "AccessoryFiles"
+        / "ComponentHierarchyBySystem"
+        / "ComponentHierarchyBySystem.csv"
+    ).write_text(
+        '"PATH_TO_ROOT","SEQUENCE","IMMEDIATE_PARENT","CODE","CODE_TEXT"\n"LP432695-7","1","","LP16413-4","Hemoglobin A1c"\n"LP432695-7.LP16413-4","1","LP16413-4","4548-4","Hemoglobin A1c/Hemoglobin.total in Blood"\n',
+        encoding="utf-8",
+    )
+    (base_dir / "AccessoryFiles" / "AnswerFile" / "AnswerList.csv").write_text(
+        '"AnswerListId","AnswerListName","AnswerListOID","ExtDefinedYN","ExtDefinedAnswerListCodeSystem","ExtDefinedAnswerListLink","AnswerStringId","LocalAnswerCode","LocalAnswerCodeSystem","SequenceNumber","DisplayText","ExtCodeId","ExtCodeDisplayName","ExtCodeSystem","ExtCodeSystemVersion","ExtCodeSystemCopyrightNotice","SubsequentTextPrompt","Description","Score"\n',
+        encoding="utf-8",
+    )
+    (base_dir / "AccessoryFiles" / "AnswerFile" / "LoincAnswerListLink.csv").write_text(
+        '"LoincNumber","LongCommonName","AnswerListId","AnswerListName","AnswerListLinkType","ApplicableContext"\n',
+        encoding="utf-8",
+    )
+    (base_dir / "AccessoryFiles" / "GroupFile" / "ParentGroup.csv").write_text(
+        '"ParentGroupId","ParentGroup","Status"\n', encoding="utf-8"
+    )
+    (base_dir / "AccessoryFiles" / "GroupFile" / "Group.csv").write_text(
+        '"ParentGroupId","GroupId","Group","Archetype","Status","VersionFirstReleased"\n',
+        encoding="utf-8",
+    )
+    (base_dir / "AccessoryFiles" / "GroupFile" / "GroupLoincTerms.csv").write_text(
+        '"Category","GroupId","Archetype","LoincNumber","LongCommonName"\n',
+        encoding="utf-8",
+    )
+    (base_dir / "AccessoryFiles" / "DocumentOntology" / "DocumentOntology.csv").write_text(
+        '"LoincNumber","PartNumber","PartTypeName","PartSequenceOrder","PartName"\n',
+        encoding="utf-8",
+    )
+    (
+        base_dir
+        / "AccessoryFiles"
+        / "LoincRsnaRadiologyPlaybook"
+        / "LoincRsnaRadiologyPlaybook.csv"
+    ).write_text(
+        '"LoincNumber","LongCommonName","PartNumber","PartTypeName","PartName","PartSequenceOrder","RID","PreferredName","RPID","LongName"\n',
+        encoding="utf-8",
+    )
+    (
+        base_dir
+        / "AccessoryFiles"
+        / "LoincIeeeMedicalDeviceCodeMappingTable"
+        / "LoincIeeeMedicalDeviceCodeMappingTable.csv"
+    ).write_text('"LOINC_NUM","IEEE_CF_CODE10","IEEE_REFID"\n', encoding="utf-8")
+    (
+        base_dir
+        / "AccessoryFiles"
+        / "LoincUniversalLabOrdersValueSet"
+        / "LoincUniversalLabOrdersValueSet.csv"
+    ).write_text('"LOINC_NUM","LONG_COMMON_NAME","ORDER_OBS"\n', encoding="utf-8")
+    (
+        base_dir / "AccessoryFiles" / "LinguisticVariants" / "zhCN5LinguisticVariant.csv"
+    ).write_text(
+        '"LOINC_NUM","COMPONENT","PROPERTY","TIME_ASPCT","SYSTEM","SCALE_TYP","METHOD_TYP","CLASS","SHORTNAME","LONG_COMMON_NAME","RELATEDNAMES2","LinguisticVariantDisplayName","ConsumerName"\n"4548-4","糖化血红蛋白/总血红蛋白","质量分数","时间点","全血","定量型","","化学","","","糖化血红蛋白; 糖化血色素","",""\n',
+        encoding="utf-8",
+    )
+    return base_dir
+
+
+@pytest.fixture(scope="module")
+def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBClient:
+    root = tmp_path_factory.mktemp("kdb")
+    snomed_data = _write_snomed_fixture(root / "snomed_data")
+    loinc_data = _write_loinc_fixture(root / "loinc_data")
+
+    snomed_sqlite = root / "snomed.sqlite"
+    snomed_vecs = root / "snomed.vectors.f16.npy"
+    snomed_usearch = root / "snomed.usearch"
+
+    loinc_sqlite = root / "loinc.sqlite"
+    loinc_vecs = root / "loinc.vectors.f16.npy"
+    loinc_usearch = root / "loinc.usearch"
+
+    embedder = DeterministicFakeEmbedder()
+    reranker = DeterministicFakeReranker()
+
+    build_snomed_sqlite(data_dir=snomed_data, sqlite_path=snomed_sqlite)
+    build_snomed_vectors(
+        sqlite_path=snomed_sqlite,
+        vectors_path=snomed_vecs,
+        usearch_path=snomed_usearch,
+        embedder=embedder,
+        batch_size=8,
+        chunk_size=16,
+    )
+
+    build_loinc_sqlite(data_dir=loinc_data, sqlite_path=loinc_sqlite)
+    build_loinc_vectors(
+        sqlite_path=loinc_sqlite,
+        vectors_path=loinc_vecs,
+        usearch_path=loinc_usearch,
+        embedder=embedder,
+        batch_size=8,
+        chunk_size=16,
+    )
+
+    return KnowledgeDBClient(
+        snomed_sqlite_path=snomed_sqlite,
+        snomed_usearch_path=snomed_usearch,
+        snomed_vectors_path=snomed_vecs,
+        loinc_sqlite_path=loinc_sqlite,
+        loinc_usearch_path=loinc_usearch,
+        loinc_vectors_path=loinc_vecs,
+        embedder=embedder,
+        reranker=reranker,
+    )
+
+
+def test_snomed_query_filters_and_graph(built_test_client: KnowledgeDBClient) -> None:
+    res = built_test_client.query_snomed("Type 2 diabetes mellitus", k=3)
+    assert res
+    assert res[0]["code"] == "44054006"
+    assert "E11.9" in res[0]["icd10_maps"]
+    scores = [r["score"] for r in res]
+    assert scores == sorted(scores, reverse=True)
+
+    # Retired concept 190330002 must not appear in search results
+    legacy_res = built_test_client.query_snomed("Legacy non-insulin diabetes", k=5)
+    assert all(r["code"] != "190330002" for r in legacy_res)
+
+    # Inactive concept inspection still reveals inactivation reason & REPLACED BY
+    retired = built_test_client.snomed.get_concept("190330002")
+    assert retired is not None
+    assert retired["active"] is False
+    assert "Concept non-current" in retired["inactivation_reasons"]
+    assert retired["associations"][0]["association"] == "REPLACED BY"
+    assert retired["associations"][0]["target_id"] == "44054006"
+
+    # Hierarchy & ICD-10 lookup & filtered queries
+    filtered_disorder = built_test_client.query_snomed(
+        "diabetes", k=5, semantic_tag="disorder", top_hierarchy="Clinical finding", has_icd10=True
+    )
+    assert [r["code"] for r in filtered_disorder] == ["44054006"]
+
+    filtered_empty = built_test_client.query_snomed(
+        "diabetes", k=5, semantic_tag="procedure"
+    )
+    assert filtered_empty == []
+
+    hier = built_test_client.snomed.get_hierarchy("44054006", direction="ancestors")
+    assert hier is not None
+    anc_ids = {a["id"] for a in hier["ancestors"]}
+    assert {"73211009", "404684003", "138875005"}.issubset(anc_ids)
+
+    icd_hits = built_test_client.snomed.lookup_by_icd10("E11.9")
+    assert icd_hits[0]["code"] == "44054006"
+
+
+def test_loinc_query_zh_tw_status_and_panels(built_test_client: KnowledgeDBClient) -> None:
+    # Traditional Chinese query matches OpenCC-converted zhCN5 term
+    zh_res = built_test_client.query_loinc("糖化血色素", k=3)
+    assert zh_res
+    assert zh_res[0]["code"] == "4548-4"
+    assert zh_res[0]["zh_tw"]["component"] == "糖化血紅蛋白/總血紅蛋白"
+
+    # Default status excludes DISCOURAGED 33914-3
+    disc_default = built_test_client.query_loinc("MDRD", k=4)
+    assert all(r["code"] != "33914-3" for r in disc_default)
+
+    # Opting into DISCOURAGED finds 33914-3
+    disc_optin = built_test_client.query_loinc(
+        "MDRD", k=4, statuses=["ACTIVE", "DISCOURAGED"]
+    )
+    assert any(r["code"] == "33914-3" for r in disc_optin)
+
+    # Panel & cross-terminology SNOMED link & LOINC filters
+    chem_only = built_test_client.query_loinc("Hemoglobin", k=5, loinc_class="CHEM")
+    assert all(r["loinc_class"] == "CHEM" for r in chem_only)
+
+    panel = built_test_client.loinc.get_panel("58410-2")
+    assert panel is not None
+    assert panel["members"][0]["loinc"] == "718-7"
+
+    snomed_links = built_test_client.loinc.lookup_by_snomed("44054006")
+    assert snomed_links[0]["code"] == "4548-4"
+
+
+def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
+    app = create_app(client=built_test_client)
+    with TestClient(app) as tc:
+        health = tc.get("/health")
+        assert health.status_code == 200
+        assert health.json()["snomed_ready"] is True
+        assert health.json()["loinc_ready"] is True
+
+        r1 = tc.post("/snomed/query", json={"text": "44054006", "k": 2})
+        assert r1.status_code == 200
+        assert r1.json()["results"][0]["code"] == "44054006"
+
+        r2 = tc.post("/api/v1/loinc/query", json={"text": "糖化血紅蛋白", "k": 2, "rerank": False})
+        assert r2.status_code == 200
+        assert r2.json()["results"][0]["code"] == "4548-4"
+
+        stats = tc.get("/api/v1/stats")
+        assert stats.status_code == 200
+        assert stats.json()["snomed"]["active_concepts_indexed"] == 6
+        assert stats.json()["loinc"]["total_terms"] == 4
+
+        assert tc.get("/api/v1/snomed/concepts/44054006").status_code == 200
+        assert tc.get("/api/v1/snomed/concepts/44054006/hierarchy").status_code == 200
+        assert tc.get("/api/v1/snomed/maps/icd10/E11.9").json()["count"] == 1
+        assert tc.get("/api/v1/snomed/concepts/999999999").status_code == 404
+        assert tc.get("/api/v1/loinc/codes/4548-4").status_code == 200
+        assert tc.get("/api/v1/loinc/panels/58410-2").json()["members"][0]["loinc"] == "718-7"
+        assert tc.get("/api/v1/loinc/maps/snomed/44054006").json()["count"] == 1
+        assert tc.get("/api/v1/loinc/codes/0000-0").status_code == 404
+        assert tc.post("/snomed/query", json={"text": "   ", "k": 5}).status_code == 422
+        assert tc.post("/snomed/query", json={"text": "diabetes", "k": 0}).status_code == 422
+
+
+def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
+    import sys
+
+    scripts_dir = str(pathlib.Path(__file__).resolve().parent.parent / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from benchmark_cpu import run_cpu_benchmark
+
+    cases = {
+        "snomed": [
+            {
+                "id": "sct_dm2",
+                "lang": "en",
+                "query": "Type 2 diabetes mellitus",
+                "expected_any": ["44054006"],
+            }
+        ],
+        "loinc": [
+            {
+                "id": "loinc_hba1c",
+                "lang": "zh-TW",
+                "query": "糖化血紅蛋白",
+                "expected_any": ["4548-4"],
+            }
+        ],
+    }
+    report = run_cpu_benchmark(
+        built_test_client,
+        cases,
+        targets=("snomed", "loinc"),
+        modes=(False, True),
+        k=3,
+        warmup_queries=1,
+        repeat=1,
+        verbose=False,
+    )
+    assert "system" in report
+    assert "load_times_ms" in report
+    for mode_key in ("no_rerank", "rerank"):
+        assert mode_key in report["results"]
+        for domain in ("snomed", "loinc"):
+            stats = report["results"][mode_key][domain]
+            assert stats["unique_queries"] == 1
+            assert stats["measured_runs"] == 1
+            assert stats["recall@1"] == 1.0
+            assert stats["qps"] > 0
+            for stage in ("total", "embed", "retrieval", "rerank"):
+                assert set(stats["latency_ms"][stage].keys()) == {
+                    "min",
+                    "mean",
+                    "p50",
+                    "p95",
+                    "max",
+                }
+
