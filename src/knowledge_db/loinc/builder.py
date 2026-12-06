@@ -542,7 +542,7 @@ def build_loinc_vectors(
     chunk_size: int = 4096,
 ) -> int:
     """Encode loinc_summary search_doc rows into float16 memmap + USearch HNSW."""
-    from knowledge_db.embeddings import Qwen3Embedder
+    from knowledge_db.embeddings import create_embedder
 
     conn = sqlite3.connect(sqlite_path)
     try:
@@ -553,7 +553,7 @@ def build_loinc_vectors(
         conn.close()
 
     docs = [r[0] for r in rows]
-    model = embedder if embedder is not None else Qwen3Embedder()
+    model = embedder if embedder is not None else create_embedder()
     encode_corpus_to_memmap(
         docs=docs,
         vectors_path=vectors_path,

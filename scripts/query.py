@@ -13,6 +13,7 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from knowledge_db.client import KnowledgeDBClient
+from knowledge_db.config import DEFAULT_RERANK
 
 
 def main() -> None:
@@ -22,7 +23,20 @@ def main() -> None:
     parser.add_argument("target", choices=("snomed", "loinc"), help="Terminology to query")
     parser.add_argument("text", help="English or Traditional Chinese query text")
     parser.add_argument("-k", type=int, default=10, help="Number of results to return")
-    parser.add_argument("--no-rerank", action="store_true", help="Disable Qwen3 reranker")
+    rerank_group = parser.add_mutually_exclusive_group()
+    rerank_group.add_argument(
+        "--rerank",
+        dest="rerank",
+        action="store_true",
+        help="Enable optional Qwen3 reranker (higher precision, slower)",
+    )
+    rerank_group.add_argument(
+        "--no-rerank",
+        dest="rerank",
+        action="store_false",
+        help="Disable Qwen3 reranker (default fast mode)",
+    )
+    parser.set_defaults(rerank=DEFAULT_RERANK)
     parser.add_argument("--semantic-tag", default=None, help="SNOMED semantic tag filter")
     parser.add_argument("--branch", default=None, help="SNOMED top-level hierarchy filter")
     parser.add_argument("--classtype", default=None, help="LOINC ClassType (1..4)")
@@ -37,7 +51,7 @@ def main() -> None:
             k=args.k,
             semantic_tag=args.semantic_tag,
             top_hierarchy=args.branch,
-            rerank=not args.no_rerank,
+            rerank=args.rerank,
         )
     else:
         results = client.query_loinc(
@@ -46,7 +60,7 @@ def main() -> None:
             classtype=args.classtype,
             loinc_class=args.loinc_class,
             scale_typ=args.scale,
-            rerank=not args.no_rerank,
+            rerank=args.rerank,
         )
     print(json.dumps(results, indent=2, ensure_ascii=False))
 

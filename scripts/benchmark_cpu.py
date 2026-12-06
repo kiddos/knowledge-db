@@ -25,7 +25,7 @@ if str(ROOT / "src") not in sys.path:
 
 from knowledge_db.client import KnowledgeDBClient
 from knowledge_db.config import DEFAULT_RERANK_CANDIDATES, DEFAULT_TOP_K
-from knowledge_db.embeddings import Qwen3Embedder, Qwen3Reranker
+from knowledge_db.embeddings import Qwen3Reranker, create_embedder
 
 
 class _TimedEmbedder:
@@ -446,7 +446,7 @@ def main() -> None:
 
     cases = json.loads(args.suite.read_text(encoding="utf-8"))
     client = KnowledgeDBClient(
-        embedder=Qwen3Embedder(device="cpu"),
+        embedder=create_embedder(device="cpu", num_threads=args.threads),
         reranker=Qwen3Reranker(device="cpu"),
     )
     report = run_cpu_benchmark(

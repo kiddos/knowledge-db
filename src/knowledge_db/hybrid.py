@@ -7,7 +7,7 @@ import pathlib
 import sqlite3
 import time
 from dataclasses import dataclass
-from typing import Callable, Iterable, Sequence
+from typing import AbstractSet, Callable, Iterable, Sequence
 
 import numpy as np
 from usearch.index import Index
@@ -57,6 +57,8 @@ class VectorStore:
         if not self.vectors_path.exists():
             raise FileNotFoundError(f"Vectors file not found: {self.vectors_path}")
         self._index = Index.restore(str(self.index_path), view=True)
+        # USearch restore() resets expansion_search to default (64); keep HNSW recall high.
+        self._index.expansion_search = 384
         self._vectors = np.load(str(self.vectors_path), mmap_mode="r")
 
     @property
@@ -86,7 +88,9 @@ class VectorStore:
         query_vec: np.ndarray,
         top_n: int,
         allowed_indices: np.ndarray | None = None,
-        exact_filter_threshold: int = 60000,
+        allowed_set: AbstractSet[int] | None = None,
+        exact_filter_threshold: int = 40000,
+        exact: bool = False,
     ) -> list[tuple[int, float]]:
         """Return [(vec_idx, cosine_similarity)] sorted descending."""
         self.load()
@@ -97,32 +101,40 @@ class VectorStore:
         if norm > 0.0:
             q = q / norm
 
-        if allowed_indices is None:
-            matches = self._index.search(q.astype(np.float16), top_n, exact=True)
+        if allowed_indices is None and allowed_set is None:
+            matches = self._index.search(q.astype(np.float16), top_n, exact=exact)
             return [
                 (int(key), float(1.0 - dist))
                 for key, dist in zip(matches.keys, matches.distances)
             ]
 
-        n_allowed = int(allowed_indices.shape[0])
+        n_allowed = (
+            int(allowed_indices.shape[0])
+            if allowed_indices is not None
+            else len(allowed_set or ())
+        )
         if n_allowed == 0:
             return []
 
-        if n_allowed <= exact_filter_threshold:
+        if allowed_indices is not None and n_allowed <= exact_filter_threshold:
             return self._exact_subset_search(q, allowed_indices, top_n)
 
-        oversample = min(self.size, max(top_n * 10, 1000))
-        matches = self._index.search(q.astype(np.float16), oversample, exact=True)
-        allowed_set = set(int(x) for x in allowed_indices.tolist())
+        oversample = min(self.size, max(top_n * 3, 200))
+        matches = self._index.search(q.astype(np.float16), oversample, exact=exact)
+        valid_set = (
+            allowed_set
+            if allowed_set is not None
+            else set(int(x) for x in allowed_indices.tolist())  # type: ignore[union-attr]
+        )
         filtered: list[tuple[int, float]] = []
         for key, dist in zip(matches.keys, matches.distances):
             idx = int(key)
-            if idx in allowed_set:
+            if idx in valid_set:
                 filtered.append((idx, float(1.0 - dist)))
                 if len(filtered) >= top_n:
                     return filtered
 
-        if len(filtered) < min(top_n, n_allowed):
+        if len(filtered) < min(top_n, n_allowed) and allowed_indices is not None:
             return self._exact_subset_search(q, allowed_indices, top_n)
         return filtered
 
@@ -154,9 +166,9 @@ def build_usearch_index(
     vectors_path: pathlib.Path,
     out_index_path: pathlib.Path,
     ndim: int = EMBED_DIM,
-    connectivity: int = 16,
-    expansion_add: int = 128,
-    expansion_search: int = 64,
+    connectivity: int = 32,
+    expansion_add: int = 256,
+    expansion_search: int = 192,
     batch_size: int = 50000,
 ) -> int:
     """Build and save a float16 cosine/inner-product USearch HNSW index."""
@@ -214,9 +226,10 @@ def encode_corpus_to_memmap(
     )
 
     t0 = time.monotonic()
+    encode_fn = getattr(embedder, "encode_passages", None) or embedder.encode
     for chunk_start in range(start_idx, total, chunk_size):
         chunk_end = min(chunk_start + chunk_size, total)
-        vecs = embedder.encode(
+        vecs = encode_fn(
             docs[chunk_start:chunk_end],
             batch_size=batch_size,
             sort_by_length=True,
@@ -289,7 +302,7 @@ def run_fts_search(
                 LIMIT ?
             """
             rows = conn.execute(
-                sql, [match_expr, *base_params, fetch_limit * 4, fetch_limit]
+                sql, [match_expr, *base_params, min(fetch_limit * 2, 120), fetch_limit]
             ).fetchall()
         else:
             sql = f"""
@@ -311,8 +324,9 @@ def run_fts_search(
                 if vec_idx not in merged or score > merged[vec_idx]:
                     merged[vec_idx] = score
 
-    if len(merged) < limit:
-        or_tokens = list(dict.fromkeys(t for toks in variant_tokens for t in toks))[:28]
+    or_threshold = min(limit, 15)
+    if len(merged) < or_threshold:
+        or_tokens = list(dict.fromkeys(t for toks in variant_tokens for t in toks))[:16]
         for vec_idx, score in _exec(format_fts_match(or_tokens, "OR"), limit):
             if vec_idx not in merged:
                 merged[vec_idx] = score
@@ -339,20 +353,25 @@ def run_hybrid_retrieval(
     exact_match_fn: Callable[[], set[int]],
     fetch_docs_fn: Callable[[Sequence[int]], dict[int, str]],
     prior_by_idx: dict[int, float] | None = None,
+    allowed_set: AbstractSet[int] | None = None,
+    exact_vector_search: bool = False,
 ) -> list[CandidateHit]:
     """Execute dense + FTS5 + RRF + optional cross-encoder reranking."""
-    candidate_pool = max(
-        k * 6,
-        rerank_candidates * 3 if rerank else k * 4,
-        150 if prior_by_idx else 60,
-    )
-    candidate_pool = min(candidate_pool, 200)
+    if rerank:
+        candidate_pool = min(max(k * 6, rerank_candidates * 3, 150 if prior_by_idx else 60), 200)
+    else:
+        candidate_pool = min(max(k * 10, 200 if prior_by_idx else 80), 250)
 
     q_vec = embedder.encode_query(query, query_instruction)
     dense_hits = vector_store.search(
-        q_vec, top_n=candidate_pool, allowed_indices=allowed_indices
+        q_vec,
+        top_n=candidate_pool,
+        allowed_indices=allowed_indices,
+        allowed_set=allowed_set,
+        exact=exact_vector_search,
     )
-    lexical_hits = lexical_search_fn(candidate_pool)
+    lex_limit = min(candidate_pool, 80 if not rerank else candidate_pool)
+    lexical_hits = lexical_search_fn(lex_limit)
     exact_indices = exact_match_fn()
 
     fused = fuse_rrf(
@@ -420,7 +439,7 @@ def fuse_rrf(
     rrf_k: int = RRF_K,
     dense_weight: float = 1.1,
     lexical_weight: float = 1.0,
-    prior_weight: float = 0.025,
+    prior_weight: float = 0.075,
 ) -> list[CandidateHit]:
     """Fuse dense and lexical ranked lists using Weighted Reciprocal Rank Fusion."""
     by_idx: dict[int, CandidateHit] = {}

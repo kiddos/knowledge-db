@@ -7,24 +7,24 @@ Guidance for coding agents working in `/storage/knowledge-db`.
 This repository provides embedded, zero-Docker bilingual (**English + Traditional Chinese `zh-TW`**) knowledge databases and a FastAPI query service for **SNOMED CT International Edition (2023-01-31)** and **LOINC (2.83)**.
 
 Each terminology has its own SQLite database (relational/graph tables + FTS5 lexical index) and USearch `float16` dense vector store:
-- **Embeddings**: `Qwen/Qwen3-Embedding-0.6B` (1024-d, `float16`, instruction-aware, last-token pooling with `padding_side="left"`).
-- **Reranker**: `Qwen/Qwen3-Reranker-0.6B` (`float16`, toggleable via `rerank=true|false`, computing `last_hidden_state[:, -1, :]` + `lm_head` to avoid full-sequence logit memory spikes).
-- **Hybrid Retrieval**: Exact USearch/NumPy cosine search (`exact=True`) + two-phase (`AND` priority, `OR` backfill) SQLite FTS5 BM25 + weighted RRF + domain priors (`Is-A` child-count graph centrality for SNOMED-CT; `COMMON_TEST_RANK` / `COMMON_ORDER_RANK` / `universal_lab_orders` for LOINC).
+- **Embeddings**: `Alibaba-NLP/gte-multilingual-base` (768-d, `CLS` pooling, PyTorch `float16` on GPU for index building and `onnx-community/gte-multilingual-base` `onnx/model.onnx` FP32 via ONNX Runtime on CPU). Legacy `Qwen/Qwen3-Embedding-0.6B` and `intfloat/multilingual-e5-small` remain selectable via `KNOWLEDGE_DB_EMBED_MODEL`.
+- **Reranker**: `Qwen/Qwen3-Reranker-0.6B` (`float16`, default `rerank=false` for fast CPU serving; opt-in via `rerank=true`, computing `last_hidden_state[:, -1, :]` + `lm_head` to avoid full-sequence logit memory spikes).
+- **Hybrid Retrieval**: USearch HNSW (`exact=False`, `expansion_search=384` restored on load; exact subset fallback for selective filters) + two-phase (`AND` priority, `OR` backfill) SQLite FTS5 BM25 + LOINC single-character CJK chemical analyte variants & `common_bonus` lexical boosting + weighted RRF (`prior_weight=0.075`) + domain priors (`Is-A` child-count graph centrality for SNOMED-CT; `COMMON_TEST_RANK` / `COMMON_ORDER_RANK` / `universal_lab_orders` for LOINC).
 
 ---
 
 ## Repository Layout
 
 - `src/knowledge_db/`
-  - `config.py`: Dataset/DB/model paths, `EMBED_DIM = 1024`, `MAX_TOP_K = 100`, query/rerank instructions.
-  - `text_utils.py`: OpenCC (`s2twp` / `tw2s`), CJK bigram + English FTS5 tokenizer, and Cross-Strait medical phrasing expansion (`expand_query_variants`).
-  - `embeddings.py`: Thread-safe `Qwen3Embedder` and `Qwen3Reranker` wrappers with token-budget batching (`max_tokens_per_batch=16384`, `use_cache=False`).
+  - `config.py`: Dataset/DB/model paths, `EMBED_DIM = 768`, `DEFAULT_RERANK = False`, `MAX_TOP_K = 100`, rerank instructions.
+  - `text_utils.py`: OpenCC (`s2twp` / `tw2s`), CJK bigram + English FTS5 tokenizer, Cross-Strait medical phrasing expansion, and CJK lab analyte unigram splitting (`expand_query_variants`).
+  - `embeddings.py`: Thread-safe `GteMultilingualEmbedder`, `MultilingualE5Embedder`, `Qwen3Embedder`, `Qwen3Reranker`, and `create_embedder` with token-budget batching (`max_tokens_per_batch=8192` for GTE on GPU, ONNX Runtime FP32 on CPU).
   - `hybrid.py`: `VectorStore` (USearch + `.vectors.f16.npy` mmap), `run_fts_search`, `fuse_rrf`, `run_hybrid_retrieval`, `encode_corpus_to_memmap`.
   - `snomed/` (`builder.py`, `service.py`): SNOMED-CT RF2 SQLite/vector builder, hybrid search, BFS `Is-A` ancestor/descendant traversal, defining attributes, inactivation/replacement lookup, ICD-10 reverse lookup.
   - `loinc/` (`builder.py`, `service.py`): LOINC CSV + `zhCN5` SQLite/vector builder, hybrid search, 6-axis/parts/hierarchy/panel/answer-list inspection, SNOMED CT cross-mapping.
   - `client.py`: `KnowledgeDBClient` Python API.
   - `api.py`: FastAPI REST app (`create_app`, `app`).
-- `scripts/`: `build_all.py`, `serve.py`, `query.py`, `evaluate.py`.
+- `scripts/`: `build_all.py`, `serve.py`, `query.py`, `evaluate.py`, `benchmark_cpu.py`.
 - `tests/`: `test_text_utils.py`, `test_api_and_services.py` (uses synthetic fixtures + `DeterministicFakeEmbedder`), `benchmark_queries.json`.
 - `SNOMED-CT/`: Raw data (`data/`), exploration notes (`notes.md`), standalone exploration scripts (`scripts/`), built DBs (`db/snomed_20230131.{sqlite,usearch,vectors.f16.npy}`).
 - `LOINC/`: Raw data (`data/`), exploration notes (`notes.md`), standalone exploration scripts (`scripts/`), built DBs (`db/loinc_2.83.{sqlite,usearch,vectors.f16.npy}`).
@@ -65,8 +65,11 @@ Read `SNOMED-CT/notes.md` and `LOINC/notes.md` before modifying builders or sche
 .venv/bin/pytest -v
 
 # Evaluate bilingual EN + zh-TW benchmark on built DBs
-.venv/bin/python scripts/evaluate.py
-.venv/bin/python scripts/evaluate.py --no-rerank
+.venv/bin/python scripts/evaluate.py            # fast default (rerank=False)
+.venv/bin/python scripts/evaluate.py --rerank   # opt-in Qwen3-Reranker-0.6B
+
+# Benchmark CPU-only latency and recall (sets CUDA_VISIBLE_DEVICES="")
+.venv/bin/python scripts/benchmark_cpu.py --target all --mode no-rerank --repeat 3
 
 # Query CLI
 .venv/bin/python scripts/query.py snomed "第二型糖尿病" -k 5

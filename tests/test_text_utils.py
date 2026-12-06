@@ -57,3 +57,6 @@ def test_expand_query_variants_cross_strait_medical_terms() -> None:
 
     hb_variants = expand_query_variants("糖化血色素")
     assert "糖化血紅蛋白" in hb_variants
+
+    na_variants = expand_query_variants("血清鈉")
+    assert "血清 鈉" in na_variants

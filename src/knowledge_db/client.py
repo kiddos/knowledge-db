@@ -6,6 +6,7 @@ import pathlib
 from typing import Any, Sequence
 
 from knowledge_db.config import (
+    DEFAULT_RERANK,
     DEFAULT_RERANK_CANDIDATES,
     DEFAULT_TOP_K,
     LOINC_SQLITE_PATH,
@@ -15,7 +16,7 @@ from knowledge_db.config import (
     SNOMED_USEARCH_PATH,
     SNOMED_VECTORS_PATH,
 )
-from knowledge_db.embeddings import Qwen3Embedder, Qwen3Reranker
+from knowledge_db.embeddings import Qwen3Reranker, create_embedder
 from knowledge_db.loinc.service import LoincService
 from knowledge_db.snomed.service import SnomedService
 
@@ -34,7 +35,7 @@ class KnowledgeDBClient:
         embedder: object | None = None,
         reranker: object | None = None,
     ) -> None:
-        self.embedder = embedder if embedder is not None else Qwen3Embedder()
+        self.embedder = embedder if embedder is not None else create_embedder()
         self.reranker = reranker if reranker is not None else Qwen3Reranker()
         self.snomed = SnomedService(
             sqlite_path=snomed_sqlite_path,
@@ -51,7 +52,7 @@ class KnowledgeDBClient:
             reranker=self.reranker,
         )
 
-    def warmup(self, load_reranker: bool = True) -> None:
+    def warmup(self, load_reranker: bool = DEFAULT_RERANK) -> None:
         """Eagerly load SQLite indexes, USearch maps, and neural models into memory."""
         self.snomed._ensure_loaded()
         self.loinc._ensure_loaded()
@@ -67,7 +68,7 @@ class KnowledgeDBClient:
         semantic_tag: str | None = None,
         top_hierarchy: str | None = None,
         has_icd10: bool | None = None,
-        rerank: bool = True,
+        rerank: bool = DEFAULT_RERANK,
         rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
     ) -> list[dict[str, Any]]:
         return self.snomed.query(
@@ -90,7 +91,7 @@ class KnowledgeDBClient:
         scale_typ: str | None = None,
         system: str | None = None,
         exclude_third_party_copyright: bool = False,
-        rerank: bool = True,
+        rerank: bool = DEFAULT_RERANK,
         rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
     ) -> list[dict[str, Any]]:
         return self.loinc.query(

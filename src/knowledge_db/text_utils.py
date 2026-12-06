@@ -58,6 +58,11 @@ _TW_TO_CN_MEDICAL_PHRASES: tuple[tuple[str, str], ...] = (
 )
 
 _GENERIC_ZH_SUFFIXES = ("檢查", "檢驗", "測定", "項目")
+# Single-character Chinese lab analytes often written attached to specimen terms (e.g., 血清鈉 -> 血清 鈉)
+_CJK_CHEM_ANALYTES = frozenset("鈉鉀鈣鐵鎂磷氯銅鋅鋰鉛汞碘鋁錳硒鉻")
+_CHEM_SUFFIX_RE = re.compile(
+    rf"([\u4e00-\u9fff]+)([" + "".join(sorted(_CJK_CHEM_ANALYTES)) + r"])(?=$|[^\u4e00-\u9fff])"
+)
 
 
 @functools.lru_cache(maxsize=4)
@@ -211,5 +216,10 @@ def expand_query_variants(text: str) -> list[str]:
     mapped_stripped = normalize_whitespace(mapped_stripped)
     if mapped_stripped and mapped_stripped not in variants:
         variants.append(mapped_stripped)
+
+    chem_split = _CHEM_SUFFIX_RE.sub(r"\1 \2", stripped or text)
+    chem_split = normalize_whitespace(chem_split)
+    if chem_split and chem_split not in variants:
+        variants.append(chem_split)
 
     return variants

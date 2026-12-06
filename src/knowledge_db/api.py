@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from knowledge_db.client import KnowledgeDBClient
 from knowledge_db.config import (
+    DEFAULT_RERANK,
     DEFAULT_RERANK_CANDIDATES,
     DEFAULT_TOP_K,
     EMBED_MODEL_ID,
@@ -31,7 +32,8 @@ class SnomedQueryRequest(BaseModel):
         None, description="Optional filter requiring or excluding ICD-10 mapped concepts"
     )
     rerank: bool = Field(
-        True, description="Whether to apply Qwen3-Reranker-0.6B second-stage reranking"
+        DEFAULT_RERANK,
+        description="Whether to apply optional Qwen3-Reranker-0.6B second-stage reranking",
     )
     rerank_candidates: int = Field(
         DEFAULT_RERANK_CANDIDATES, ge=1, le=120, description="Candidate pool size for reranker"
@@ -61,7 +63,8 @@ class LoincQueryRequest(BaseModel):
         False, description="Exclude terms carrying third-party copyright notices"
     )
     rerank: bool = Field(
-        True, description="Whether to apply Qwen3-Reranker-0.6B second-stage reranking"
+        DEFAULT_RERANK,
+        description="Whether to apply optional Qwen3-Reranker-0.6B second-stage reranking",
     )
     rerank_candidates: int = Field(
         DEFAULT_RERANK_CANDIDATES, ge=1, le=120, description="Candidate pool size for reranker"

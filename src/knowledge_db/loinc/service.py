@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import pathlib
+import re
 import sqlite3
 import threading
 from typing import Any, Sequence
@@ -12,6 +13,7 @@ from typing import Any, Sequence
 import numpy as np
 
 from knowledge_db.config import (
+    DEFAULT_RERANK,
     DEFAULT_RERANK_CANDIDATES,
     DEFAULT_TOP_K,
     LOINC_QUERY_INSTRUCTION,
@@ -23,6 +25,8 @@ from knowledge_db.config import (
 )
 from knowledge_db.hybrid import VectorStore, run_fts_search, run_hybrid_retrieval
 from knowledge_db.text_utils import normalize_whitespace, to_traditional_tw
+
+_LOINC_CODE_RE = re.compile(r"\d+-\d+")
 
 
 class LoincService:
@@ -44,6 +48,8 @@ class LoincService:
         self._init_lock = threading.Lock()
         self._idx_to_code: dict[int, str] | None = None
         self._common_priors: dict[int, float] = {}
+        self._active_indices: np.ndarray | None = None
+        self._active_set: frozenset[int] | None = None
 
     def _conn(self) -> sqlite3.Connection:
         conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
@@ -69,9 +75,12 @@ class LoincService:
                 return
             conn = self._conn()
             rows = conn.execute(
-                "SELECT vec_idx, loinc_num FROM loinc_summary"
+                "SELECT vec_idx, loinc_num, status FROM loinc_summary"
             ).fetchall()
             self._idx_to_code = {int(r[0]): str(r[1]) for r in rows}
+            active_list = [int(r[0]) for r in rows if r[2] == "ACTIVE"]
+            self._active_indices = np.asarray(active_list, dtype=np.int64)
+            self._active_set = frozenset(active_list)
 
             code_to_idx = {str(r[1]): int(r[0]) for r in rows}
             univ_codes = {
@@ -104,9 +113,9 @@ class LoincService:
 
     def _get_embedder(self) -> object:
         if self._embedder is None:
-            from knowledge_db.embeddings import Qwen3Embedder
+            from knowledge_db.embeddings import create_embedder
 
-            self._embedder = Qwen3Embedder()
+            self._embedder = create_embedder()
         return self._embedder
 
     def _get_reranker(self) -> object:
@@ -147,7 +156,7 @@ class LoincService:
         scale_typ: str | None = None,
         system: str | None = None,
         exclude_third_party_copyright: bool = False,
-        rerank: bool = True,
+        rerank: bool = DEFAULT_RERANK,
         rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
     ) -> list[dict[str, Any]]:
         clean = normalize_whitespace(text)
@@ -187,8 +196,19 @@ class LoincService:
             where_clauses.append("copyright_origin = 'LOINC'")
 
         allowed_indices: np.ndarray | None = None
-        allowed_set: set[int] | None = None
-        if where_clauses:
+        allowed_set: frozenset[int] | set[int] | None = None
+        is_default_active_only = (
+            eff_statuses == ["ACTIVE"]
+            and not classtype
+            and not loinc_class
+            and not scale_typ
+            and not system
+            and not exclude_third_party_copyright
+        )
+        if is_default_active_only:
+            allowed_indices = self._active_indices
+            allowed_set = self._active_set
+        elif where_clauses:
             sql = "SELECT vec_idx FROM loinc_summary WHERE " + " AND ".join(
                 where_clauses
             )
@@ -223,24 +243,44 @@ class LoincService:
             fts_clauses.append("copyright_origin = 'LOINC'")
 
         def lexical_search_fn(limit: int) -> list[tuple[int, float]]:
-            return run_fts_search(
-                conn=conn,
-                fts_table="loinc_fts",
-                query=clean,
-                limit=limit,
-                extra_where=fts_clauses,
-                extra_params=fts_params,
-                dedup=False,
-            )
+            raw_limit = min(max(limit * 2, 120), 160)
+            if is_default_active_only and self._active_set is not None:
+                raw = run_fts_search(
+                    conn=conn,
+                    fts_table="loinc_fts",
+                    query=clean,
+                    limit=raw_limit,
+                    dedup=False,
+                )
+                candidates = [item for item in raw if item[0] in self._active_set]
+            else:
+                candidates = run_fts_search(
+                    conn=conn,
+                    fts_table="loinc_fts",
+                    query=clean,
+                    limit=raw_limit,
+                    extra_where=fts_clauses,
+                    extra_params=fts_params,
+                    dedup=False,
+                )
+            if self._common_priors and candidates:
+                priors = self._common_priors
+                candidates = sorted(
+                    ((v, s + 8.0 * priors.get(v, 0.0)) for v, s in candidates),
+                    key=lambda item: item[1],
+                    reverse=True,
+                )
+            return candidates[:limit]
 
         def exact_match_fn() -> set[int]:
             hits: set[int] = set()
-            row = conn.execute(
-                "SELECT vec_idx FROM loinc_summary WHERE UPPER(loinc_num) = UPPER(?)",
-                (clean,),
-            ).fetchone()
-            if row is not None:
-                hits.add(int(row[0]))
+            if _LOINC_CODE_RE.fullmatch(clean):
+                row = conn.execute(
+                    "SELECT vec_idx FROM loinc_summary WHERE loinc_num = ?",
+                    (clean,),
+                ).fetchone()
+                if row is not None:
+                    hits.add(int(row[0]))
             for r in conn.execute(
                 "SELECT vec_idx FROM loinc_summary WHERE LOWER(long_common_name) = LOWER(?) LIMIT 5",
                 (clean,),
@@ -289,6 +329,7 @@ class LoincService:
             exact_match_fn=exact_match_fn,
             fetch_docs_fn=fetch_docs_fn,
             prior_by_idx=self._common_priors,
+            allowed_set=allowed_set,
         )
         if not ranked:
             return []

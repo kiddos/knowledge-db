@@ -25,7 +25,7 @@ def main() -> None:
     parser.add_argument(
         "--warmup",
         action="store_true",
-        help="Preload SQLite, USearch, embedding, and reranker models on startup",
+        help="Preload SQLite, USearch, and default embedding model on startup",
     )
     args = parser.parse_args()
 

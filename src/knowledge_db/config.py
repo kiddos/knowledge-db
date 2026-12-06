@@ -26,15 +26,22 @@ MODELS_DIR = pathlib.Path(
 )
 
 EMBED_MODEL_ID = os.environ.get(
-    "KNOWLEDGE_DB_EMBED_MODEL", "Qwen/Qwen3-Embedding-0.6B"
+    "KNOWLEDGE_DB_EMBED_MODEL", "Alibaba-NLP/gte-multilingual-base"
+)
+ONNX_EMBED_MODEL_ID = os.environ.get(
+    "KNOWLEDGE_DB_ONNX_EMBED_MODEL", "onnx-community/gte-multilingual-base"
+)
+ONNX_EMBED_FILE = os.environ.get(
+    "KNOWLEDGE_DB_ONNX_EMBED_FILE", "onnx/model.onnx"
 )
 RERANK_MODEL_ID = os.environ.get(
     "KNOWLEDGE_DB_RERANK_MODEL", "Qwen/Qwen3-Reranker-0.6B"
 )
 
-EMBED_DIM = 1024
+EMBED_DIM = 768
 DEFAULT_TOP_K = 10
 MAX_TOP_K = 100
+DEFAULT_RERANK = False
 DEFAULT_RERANK_CANDIDATES = 40
 RRF_K = 60
 

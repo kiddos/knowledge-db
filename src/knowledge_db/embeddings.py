@@ -1,17 +1,30 @@
-"""GPU/CPU wrappers for Qwen3-Embedding-0.6B and Qwen3-Reranker-0.6B."""
+"""GPU/CPU wrappers for gte-multilingual-base (ONNX/PyTorch), multilingual-e5-small, and Qwen3-Embedding/Reranker."""
 
 from __future__ import annotations
 
+import os
 import pathlib
 import threading
 from typing import Sequence
 
+from huggingface_hub import snapshot_download
 import numpy as np
 import torch
 import torch.nn.functional as F
-from transformers import AutoModel, AutoModelForCausalLM, AutoTokenizer
+from transformers import (
+    AutoModel,
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    XLMRobertaTokenizerFast,
+)
 
-from knowledge_db.config import EMBED_MODEL_ID, MODELS_DIR, RERANK_MODEL_ID
+from knowledge_db.config import (
+    EMBED_MODEL_ID,
+    MODELS_DIR,
+    ONNX_EMBED_FILE,
+    ONNX_EMBED_MODEL_ID,
+    RERANK_MODEL_ID,
+)
 
 _RERANK_PREFIX = (
     '<|im_start|>system\nJudge whether the Document meets the requirements '
@@ -50,12 +63,437 @@ def _last_token_pool(
     ]
 
 
+def _pool_and_normalize_numpy(
+    last_hidden: np.ndarray,
+    attention_mask: np.ndarray,
+    pooling: str,
+    return_dtype: np.dtype,
+) -> np.ndarray:
+    hidden_f32 = last_hidden.astype(np.float32, copy=False)
+    if hidden_f32.ndim == 2:
+        pooled = hidden_f32
+    elif pooling == "cls":
+        pooled = hidden_f32[:, 0, :]
+    else:
+        mask = attention_mask[..., None].astype(np.float32)
+        summed = (hidden_f32 * mask).sum(axis=1)
+        denom = np.clip(mask.sum(axis=1), 1e-9, None)
+        pooled = summed / denom
+    norms = np.clip(np.linalg.norm(pooled, axis=-1, keepdims=True), 1e-12, None)
+    return (pooled / norms).astype(return_dtype, copy=False)
+
+
+def _iter_token_budget_batches(
+    texts: Sequence[str],
+    batch_size: int,
+    max_length: int,
+    max_tokens_per_batch: int,
+    sort_by_length: bool,
+):
+    n = len(texts)
+    order = (
+        sorted(range(n), key=lambda i: len(texts[i]))
+        if sort_by_length and n > 1
+        else list(range(n))
+    )
+    pos = 0
+    while pos < n:
+        batch_indices: list[int] = []
+        est_max_tok = 1
+        while pos < n and len(batch_indices) < batch_size:
+            idx = order[pos]
+            est_tok = min(max_length, max(16, (len(texts[idx]) + 1) // 2))
+            next_max_tok = max(est_max_tok, est_tok)
+            if (
+                batch_indices
+                and next_max_tok * (len(batch_indices) + 1) > max_tokens_per_batch
+            ):
+                break
+            batch_indices.append(idx)
+            est_max_tok = next_max_tok
+            pos += 1
+        yield batch_indices
+
+
+class _DualBackendEncoder:
+    """Shared ONNX-on-CPU / FP16-PyTorch-on-GPU encoder base class."""
+
+    dim: int = 768
+    pooling: str = "cls"
+    trust_remote_code: bool = False
+    use_fast_xlmr_for_onnx: bool = True
+    default_max_tokens_per_batch: int = 8192
+
+    def __init__(
+        self,
+        model_id: str,
+        cache_dir: pathlib.Path = MODELS_DIR,
+        device: str | None = None,
+        backend: str = "auto",
+        onnx_model_id: str | None = None,
+        onnx_file: str = ONNX_EMBED_FILE,
+        num_threads: int | None = None,
+        max_length: int = 512,
+    ) -> None:
+        self.model_id = model_id
+        self.onnx_model_id = onnx_model_id or model_id
+        self.cache_dir = cache_dir
+        self.device = resolve_device(device)
+        eff_backend = (
+            os.environ.get("KNOWLEDGE_DB_EMBED_BACKEND", "auto")
+            if backend == "auto"
+            else backend
+        ).lower()
+        if eff_backend == "auto":
+            eff_backend = "onnx" if self.device.type == "cpu" else "torch"
+        if eff_backend not in {"onnx", "torch"}:
+            raise ValueError(f"Unsupported embedder backend: {eff_backend}")
+        self.backend = eff_backend
+        self.dtype: object = (
+            "onnx-fp32" if self.backend == "onnx" else resolve_dtype(self.device)
+        )
+        self.onnx_file = onnx_file
+        self.num_threads = (
+            num_threads if num_threads and num_threads > 0 else min(4, os.cpu_count() or 4)
+        )
+        self.max_length = max_length
+        self._tokenizer = None
+        self._model = None
+        self._ort_session = None
+        self._ort_input_names: set[str] = set()
+        self._ort_output_name: str = "last_hidden_state"
+        self._lock = threading.Lock()
+
+    def load(self) -> None:
+        with self._lock:
+            if self._ort_session is not None or self._model is not None:
+                return
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            if self.backend == "onnx":
+                self._load_onnx()
+            else:
+                self._load_torch()
+
+    def _load_onnx(self) -> None:
+        import onnxruntime as ort
+
+        model_path = pathlib.Path(self.onnx_model_id)
+        snap_dir: pathlib.Path | None = None
+        if model_path.exists():
+            snap_dir = model_path
+        else:
+            for local_only in (True, False):
+                try:
+                    resolved = pathlib.Path(
+                        snapshot_download(
+                            repo_id=self.onnx_model_id,
+                            cache_dir=str(self.cache_dir),
+                            allow_patterns=[
+                                "*.json",
+                                "*.txt",
+                                "*.model",
+                                "sentencepiece*",
+                                self.onnx_file,
+                            ],
+                            local_files_only=local_only,
+                        )
+                    )
+                    if not (resolved / self.onnx_file).exists():
+                        raise OSError(f"Missing {self.onnx_file} in {resolved}")
+                    snap_dir = resolved
+                    break
+                except OSError:
+                    if not local_only:
+                        raise
+
+        assert snap_dir is not None
+        if self.use_fast_xlmr_for_onnx and (snap_dir / "tokenizer.json").exists():
+            self._tokenizer = XLMRobertaTokenizerFast.from_pretrained(
+                str(snap_dir), padding_side="right", local_files_only=True
+            )
+        else:
+            self._tokenizer = AutoTokenizer.from_pretrained(
+                str(snap_dir),
+                padding_side="right",
+                local_files_only=True,
+                trust_remote_code=self.trust_remote_code,
+            )
+        opts = ort.SessionOptions()
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        opts.intra_op_num_threads = self.num_threads
+        opts.inter_op_num_threads = 1
+        self._ort_session = ort.InferenceSession(
+            str(snap_dir / self.onnx_file),
+            opts,
+            providers=["CPUExecutionProvider"],
+        )
+        self._ort_input_names = {i.name for i in self._ort_session.get_inputs()}
+        out_names = [o.name for o in self._ort_session.get_outputs()]
+        self._ort_output_name = (
+            "last_hidden_state" if "last_hidden_state" in out_names else out_names[0]
+        )
+
+    def _load_torch(self) -> None:
+        for local_only in (True, False):
+            try:
+                self._tokenizer = AutoTokenizer.from_pretrained(
+                    self.model_id,
+                    padding_side="right",
+                    cache_dir=str(self.cache_dir),
+                    local_files_only=local_only,
+                    trust_remote_code=self.trust_remote_code,
+                )
+                self._model = AutoModel.from_pretrained(
+                    self.model_id,
+                    dtype=self.dtype,
+                    cache_dir=str(self.cache_dir),
+                    local_files_only=local_only,
+                    trust_remote_code=self.trust_remote_code,
+                ).to(self.device)
+                break
+            except OSError:
+                if not local_only:
+                    raise
+        assert self._model is not None
+        self._model.eval()
+
+    def encode(
+        self,
+        texts: Sequence[str],
+        batch_size: int = 64,
+        max_length: int | None = None,
+        max_tokens_per_batch: int | None = None,
+        sort_by_length: bool = True,
+        return_dtype: np.dtype = np.float16,
+        prefix: str | None = None,
+    ) -> np.ndarray:
+        """Encode texts into L2-normalized embeddings preserving input order."""
+        if not texts:
+            return np.empty((0, self.dim), dtype=return_dtype)
+        self.load()
+        assert self._tokenizer is not None
+
+        prepared = (
+            [t if t.startswith(prefix) else f"{prefix}{t}" for t in texts]
+            if prefix
+            else list(texts)
+        )
+        eff_max_len = max_length or self.max_length
+        eff_token_budget = max_tokens_per_batch or self.default_max_tokens_per_batch
+        n = len(prepared)
+        out: np.ndarray | None = None
+
+        with self._lock:
+            for batch_indices in _iter_token_budget_batches(
+                prepared, batch_size, eff_max_len, eff_token_budget, sort_by_length
+            ):
+                batch_texts = [prepared[i] for i in batch_indices]
+                if self._ort_session is not None:
+                    encoded_np = self._tokenizer(
+                        batch_texts,
+                        padding=True,
+                        truncation=True,
+                        max_length=eff_max_len,
+                        return_tensors="np",
+                    )
+                    feed = {
+                        k: v.astype(np.int64, copy=False)
+                        for k, v in encoded_np.items()
+                        if k in self._ort_input_names
+                    }
+                    if (
+                        "token_type_ids" in self._ort_input_names
+                        and "token_type_ids" not in feed
+                    ):
+                        feed["token_type_ids"] = np.zeros_like(
+                            feed["input_ids"], dtype=np.int64
+                        )
+                    last_hidden = self._ort_session.run([self._ort_output_name], feed)[0]
+                    vecs = _pool_and_normalize_numpy(
+                        last_hidden,
+                        encoded_np["attention_mask"],
+                        self.pooling,
+                        return_dtype,
+                    )
+                else:
+                    assert self._model is not None
+                    encoded_pt = self._tokenizer(
+                        batch_texts,
+                        padding=True,
+                        truncation=True,
+                        max_length=eff_max_len,
+                        return_tensors="pt",
+                    )
+                    encoded_pt = {k: v.to(self.device) for k, v in encoded_pt.items()}
+                    with torch.inference_mode():
+                        outputs = self._model(**encoded_pt)
+                        hidden_f32 = outputs.last_hidden_state.float()
+                        if self.pooling == "cls":
+                            pooled = hidden_f32[:, 0, :]
+                        else:
+                            mask = encoded_pt["attention_mask"].unsqueeze(-1).float()
+                            denom = mask.sum(dim=1).clamp(min=1e-9)
+                            pooled = (hidden_f32 * mask).sum(dim=1) / denom
+                        normed = F.normalize(pooled, p=2, dim=1)
+                        vecs = normed.cpu().numpy().astype(return_dtype, copy=False)
+
+                if out is None:
+                    out = np.empty((n, vecs.shape[1]), dtype=return_dtype)
+                out[batch_indices] = vecs
+
+        assert out is not None
+        return out
+
+
+class GteMultilingualEmbedder(_DualBackendEncoder):
+    """Alibaba-NLP/gte-multilingual-base (768-d, CLS pooling, ONNX CPU / FP16 GPU)."""
+
+    dim: int = 768
+    pooling: str = "cls"
+    trust_remote_code: bool = True
+    use_fast_xlmr_for_onnx: bool = True
+    default_max_tokens_per_batch: int = 8192
+
+    def __init__(
+        self,
+        model_id: str = EMBED_MODEL_ID,
+        cache_dir: pathlib.Path = MODELS_DIR,
+        device: str | None = None,
+        backend: str = "auto",
+        onnx_model_id: str | None = None,
+        onnx_file: str = ONNX_EMBED_FILE,
+        num_threads: int | None = None,
+        max_length: int = 512,
+    ) -> None:
+        eff_onnx_id = onnx_model_id or (
+            ONNX_EMBED_MODEL_ID if model_id == EMBED_MODEL_ID else model_id
+        )
+        super().__init__(
+            model_id=model_id,
+            cache_dir=cache_dir,
+            device=device,
+            backend=backend,
+            onnx_model_id=eff_onnx_id,
+            onnx_file=onnx_file,
+            num_threads=num_threads,
+            max_length=max_length,
+        )
+
+    def encode_query(self, query: str, instruction: str = "") -> np.ndarray:
+        del instruction  # GTE-multilingual-base does not use instruction prefixes
+        return self.encode(
+            [query],
+            batch_size=1,
+            max_length=min(256, self.max_length),
+            sort_by_length=False,
+            return_dtype=np.float32,
+        )[0]
+
+
+class MultilingualE5Embedder(_DualBackendEncoder):
+    """intfloat/multilingual-e5-small (384-d, mean pooling, query:/passage: prefixes)."""
+
+    dim: int = 384
+    pooling: str = "mean"
+    trust_remote_code: bool = False
+    use_fast_xlmr_for_onnx: bool = False
+    default_max_tokens_per_batch: int = 16384
+
+    def __init__(
+        self,
+        model_id: str = "intfloat/multilingual-e5-small",
+        cache_dir: pathlib.Path = MODELS_DIR,
+        device: str | None = None,
+        backend: str = "auto",
+        onnx_file: str = "onnx/model.onnx",
+        num_threads: int | None = None,
+        max_length: int = 512,
+    ) -> None:
+        super().__init__(
+            model_id=model_id,
+            cache_dir=cache_dir,
+            device=device,
+            backend=backend,
+            onnx_model_id=model_id,
+            onnx_file=onnx_file,
+            num_threads=num_threads,
+            max_length=max_length,
+        )
+
+    @staticmethod
+    def format_query(query: str) -> str:
+        return query if query.startswith("query: ") else f"query: {query}"
+
+    @staticmethod
+    def format_passage(passage: str) -> str:
+        return passage if passage.startswith("passage: ") else f"passage: {passage}"
+
+    def encode_passages(
+        self,
+        texts: Sequence[str],
+        batch_size: int = 96,
+        max_length: int | None = None,
+        max_tokens_per_batch: int = 16384,
+        sort_by_length: bool = True,
+        return_dtype: np.dtype = np.float16,
+    ) -> np.ndarray:
+        """Encode passages/documents with E5 'passage: ' prefix."""
+        return self.encode(
+            texts,
+            batch_size=batch_size,
+            max_length=max_length,
+            max_tokens_per_batch=max_tokens_per_batch,
+            sort_by_length=sort_by_length,
+            return_dtype=return_dtype,
+            prefix="passage: ",
+        )
+
+    def encode_query(self, query: str, instruction: str = "") -> np.ndarray:
+        del instruction
+        return self.encode(
+            [self.format_query(query)],
+            batch_size=1,
+            max_length=min(256, self.max_length),
+            sort_by_length=False,
+            return_dtype=np.float32,
+        )[0]
+
+
+def create_embedder(
+    model_id: str = EMBED_MODEL_ID,
+    cache_dir: pathlib.Path = MODELS_DIR,
+    device: str | None = None,
+    num_threads: int | None = None,
+) -> GteMultilingualEmbedder | MultilingualE5Embedder | Qwen3Embedder:
+    """Instantiate the configured bilingual embedding model."""
+    low = model_id.lower()
+    if "qwen" in low:
+        return Qwen3Embedder(
+            model_id=model_id,
+            cache_dir=cache_dir,
+            device=device,
+        )
+    if "e5" in low:
+        return MultilingualE5Embedder(
+            model_id=model_id,
+            cache_dir=cache_dir,
+            device=device,
+            num_threads=num_threads,
+        )
+    return GteMultilingualEmbedder(
+        model_id=model_id,
+        cache_dir=cache_dir,
+        device=device,
+        num_threads=num_threads,
+    )
+
+
 class Qwen3Embedder:
     """Lazy-loadable wrapper around Qwen/Qwen3-Embedding-0.6B."""
 
     def __init__(
         self,
-        model_id: str = EMBED_MODEL_ID,
+        model_id: str = "Qwen/Qwen3-Embedding-0.6B",
         cache_dir: pathlib.Path = MODELS_DIR,
         device: str | None = None,
         max_length: int = 512,
@@ -117,27 +555,11 @@ class Qwen3Embedder:
 
         eff_max_len = max_length or self.max_length
         n = len(texts)
-        if sort_by_length and n > 1:
-            order = sorted(range(n), key=lambda i: len(texts[i]))
-        else:
-            order = list(range(n))
-
         out: np.ndarray | None = None
         with self._lock:
-            pos = 0
-            while pos < n:
-                batch_indices: list[int] = []
-                est_max_tok = 1
-                while pos < n and len(batch_indices) < batch_size:
-                    idx = order[pos]
-                    est_tok = min(eff_max_len, max(16, (len(texts[idx]) + 1) // 2))
-                    next_max_tok = max(est_max_tok, est_tok)
-                    if batch_indices and next_max_tok * (len(batch_indices) + 1) > max_tokens_per_batch:
-                        break
-                    batch_indices.append(idx)
-                    est_max_tok = next_max_tok
-                    pos += 1
-
+            for batch_indices in _iter_token_budget_batches(
+                texts, batch_size, eff_max_len, max_tokens_per_batch, sort_by_length
+            ):
                 batch_texts = [texts[i] for i in batch_indices]
                 encoded = self._tokenizer(
                     batch_texts,

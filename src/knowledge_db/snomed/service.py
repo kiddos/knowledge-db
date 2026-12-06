@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 
 from knowledge_db.config import (
+    DEFAULT_RERANK,
     DEFAULT_RERANK_CANDIDATES,
     DEFAULT_TOP_K,
     LOINC_QUERY_INSTRUCTION,
@@ -136,9 +137,9 @@ class SnomedService:
 
     def _get_embedder(self) -> object:
         if self._embedder is None:
-            from knowledge_db.embeddings import Qwen3Embedder
+            from knowledge_db.embeddings import create_embedder
 
-            self._embedder = Qwen3Embedder()
+            self._embedder = create_embedder()
         return self._embedder
 
     def _get_reranker(self) -> object:
@@ -171,7 +172,7 @@ class SnomedService:
         semantic_tag: str | None = None,
         top_hierarchy: str | None = None,
         has_icd10: bool | None = None,
-        rerank: bool = True,
+        rerank: bool = DEFAULT_RERANK,
         rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
     ) -> list[dict[str, Any]]:
         clean = normalize_whitespace(text)

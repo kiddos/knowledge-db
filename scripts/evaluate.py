@@ -15,13 +15,14 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from knowledge_db.client import KnowledgeDBClient
+from knowledge_db.config import DEFAULT_RERANK
 
 
 def evaluate_suite(
     client: KnowledgeDBClient,
     cases: dict[str, list[dict[str, Any]]],
     k: int = 10,
-    rerank: bool = True,
+    rerank: bool = DEFAULT_RERANK,
     targets: tuple[str, ...] = ("snomed", "loinc"),
 ) -> dict[str, Any]:
     summary: dict[str, Any] = {}
@@ -109,7 +110,10 @@ def main() -> None:
         default="all",
     )
     parser.add_argument("-k", type=int, default=10)
-    parser.add_argument("--no-rerank", action="store_true")
+    rerank_group = parser.add_mutually_exclusive_group()
+    rerank_group.add_argument("--rerank", dest="rerank", action="store_true")
+    rerank_group.add_argument("--no-rerank", dest="rerank", action="store_false")
+    parser.set_defaults(rerank=DEFAULT_RERANK)
     parser.add_argument("--out", type=pathlib.Path, default=None)
     args = parser.parse_args()
 
@@ -117,12 +121,12 @@ def main() -> None:
     cases = json.loads(args.suite.read_text(encoding="utf-8"))
     client = KnowledgeDBClient()
     report = evaluate_suite(
-        client, cases, k=args.k, rerank=not args.no_rerank, targets=targets
+        client, cases, k=args.k, rerank=args.rerank, targets=targets
     )
 
     for domain, stats in report.items():
         print(
-            f"=== {domain.upper()} (rerank={not args.no_rerank}) === "
+            f"=== {domain.upper()} (rerank={args.rerank}) === "
             f"R@1={stats['recall@1']:.2%} R@5={stats['recall@5']:.2%} "
             f"R@{args.k}={stats[f'recall@{args.k}']:.2%} MRR={stats['mrr']:.3f} "
             f"avg={stats['avg_latency_ms']}ms"

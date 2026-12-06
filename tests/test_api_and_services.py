@@ -422,6 +422,14 @@ def test_loinc_query_zh_tw_status_and_panels(built_test_client: KnowledgeDBClien
     snomed_links = built_test_client.loinc.lookup_by_snomed("44054006")
     assert snomed_links[0]["code"] == "4548-4"
 
+    # Exact LOINC code match triggers exact_match boost, while short hyphenated text does not
+    code_hit = built_test_client.query_loinc("4548-4", k=2)
+    assert code_hit[0]["code"] == "4548-4"
+    assert code_hit[0]["scores"]["exact_match"] is True
+
+    text_hyphen = built_test_client.query_loinc("HbA1c-Bld", k=2)
+    assert all(r["scores"]["exact_match"] is False for r in text_hyphen)
+
 
 def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
     app = create_app(client=built_test_client)
@@ -433,7 +441,15 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
 
         r1 = tc.post("/snomed/query", json={"text": "44054006", "k": 2})
         assert r1.status_code == 200
+        assert r1.json()["reranked"] is False
         assert r1.json()["results"][0]["code"] == "44054006"
+
+        r_rerank = tc.post(
+            "/snomed/query", json={"text": "diabetes", "k": 2, "rerank": True}
+        )
+        assert r_rerank.status_code == 200
+        assert r_rerank.json()["reranked"] is True
+        assert r_rerank.json()["results"][0]["scores"]["rerank"] is not None
 
         r2 = tc.post("/api/v1/loinc/query", json={"text": "糖化血紅蛋白", "k": 2, "rerank": False})
         assert r2.status_code == 200
@@ -510,4 +526,33 @@ def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
                     "p95",
                     "max",
                 }
+
+
+def test_embedder_factory_and_configs() -> None:
+    from knowledge_db.config import DEFAULT_RERANK, EMBED_MODEL_ID
+    from knowledge_db.embeddings import (
+        GteMultilingualEmbedder,
+        MultilingualE5Embedder,
+        Qwen3Embedder,
+        create_embedder,
+    )
+
+    assert DEFAULT_RERANK is False
+    assert EMBED_DIM == 768
+    assert EMBED_MODEL_ID == "Alibaba-NLP/gte-multilingual-base"
+
+    cpu_emb = create_embedder(device="cpu")
+    assert isinstance(cpu_emb, GteMultilingualEmbedder)
+    assert cpu_emb.backend == "onnx"
+    assert cpu_emb.dim == 768
+
+    e5_emb = create_embedder(model_id="intfloat/multilingual-e5-small", device="cpu")
+    assert isinstance(e5_emb, MultilingualE5Embedder)
+    assert e5_emb.backend == "onnx"
+    assert e5_emb.format_query("第二型糖尿病") == "query: 第二型糖尿病"
+    assert e5_emb.format_query("query: already prefixed") == "query: already prefixed"
+    assert e5_emb.format_passage("Diabetes mellitus") == "passage: Diabetes mellitus"
+
+    qwen_emb = create_embedder(model_id="Qwen/Qwen3-Embedding-0.6B", device="cpu")
+    assert isinstance(qwen_emb, Qwen3Embedder)
 
