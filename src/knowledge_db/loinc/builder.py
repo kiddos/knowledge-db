@@ -30,33 +30,47 @@ CLASSTYPE_LABELS: dict[str, str] = {
 }
 
 LOINC_TABLES: dict[str, pathlib.Path] = {
-    "loinc": pathlib.Path("LoincTable/Loinc.csv"),
-    "map_to": pathlib.Path("LoincTable/MapTo.csv"),
-    "source_organization": pathlib.Path("LoincTable/SourceOrganization.csv"),
-    "part": pathlib.Path("AccessoryFiles/PartFile/Part.csv"),
-    "part_link_primary": pathlib.Path("AccessoryFiles/PartFile/LoincPartLink_Primary.csv"),
-    "part_related_code": pathlib.Path("AccessoryFiles/PartFile/PartRelatedCodeMapping.csv"),
-    "answer_list": pathlib.Path("AccessoryFiles/AnswerFile/AnswerList.csv"),
-    "answer_list_link": pathlib.Path("AccessoryFiles/AnswerFile/LoincAnswerListLink.csv"),
-    "panels_and_forms": pathlib.Path("AccessoryFiles/PanelsAndForms/PanelsAndForms.csv"),
-    "parent_group": pathlib.Path("AccessoryFiles/GroupFile/ParentGroup.csv"),
-    "group": pathlib.Path("AccessoryFiles/GroupFile/Group.csv"),
-    "group_terms": pathlib.Path("AccessoryFiles/GroupFile/GroupLoincTerms.csv"),
-    "component_hierarchy": pathlib.Path(
-        "AccessoryFiles/ComponentHierarchyBySystem/ComponentHierarchyBySystem.csv"
-    ),
-    "consumer_name": pathlib.Path("AccessoryFiles/ConsumerName/ConsumerName.csv"),
-    "document_ontology": pathlib.Path("AccessoryFiles/DocumentOntology/DocumentOntology.csv"),
-    "radiology_playbook": pathlib.Path(
-        "AccessoryFiles/LoincRsnaRadiologyPlaybook/LoincRsnaRadiologyPlaybook.csv"
-    ),
-    "ieee_device_mapping": pathlib.Path(
-        "AccessoryFiles/LoincIeeeMedicalDeviceCodeMappingTable/LoincIeeeMedicalDeviceCodeMappingTable.csv"
-    ),
-    "universal_lab_orders": pathlib.Path(
-        "AccessoryFiles/LoincUniversalLabOrdersValueSet/LoincUniversalLabOrdersValueSet.csv"
-    ),
-    "zh_cn5": pathlib.Path("AccessoryFiles/LinguisticVariants/zhCN5LinguisticVariant.csv"),
+    "loinc":
+        pathlib.Path("LoincTable/Loinc.csv"),
+    "map_to":
+        pathlib.Path("LoincTable/MapTo.csv"),
+    "source_organization":
+        pathlib.Path("LoincTable/SourceOrganization.csv"),
+    "part":
+        pathlib.Path("AccessoryFiles/PartFile/Part.csv"),
+    "part_link_primary":
+        pathlib.Path("AccessoryFiles/PartFile/LoincPartLink_Primary.csv"),
+    "part_related_code":
+        pathlib.Path("AccessoryFiles/PartFile/PartRelatedCodeMapping.csv"),
+    "answer_list":
+        pathlib.Path("AccessoryFiles/AnswerFile/AnswerList.csv"),
+    "answer_list_link":
+        pathlib.Path("AccessoryFiles/AnswerFile/LoincAnswerListLink.csv"),
+    "panels_and_forms":
+        pathlib.Path("AccessoryFiles/PanelsAndForms/PanelsAndForms.csv"),
+    "parent_group":
+        pathlib.Path("AccessoryFiles/GroupFile/ParentGroup.csv"),
+    "group":
+        pathlib.Path("AccessoryFiles/GroupFile/Group.csv"),
+    "group_terms":
+        pathlib.Path("AccessoryFiles/GroupFile/GroupLoincTerms.csv"),
+    "component_hierarchy":
+        pathlib.Path("AccessoryFiles/ComponentHierarchyBySystem/ComponentHierarchyBySystem.csv"),
+    "consumer_name":
+        pathlib.Path("AccessoryFiles/ConsumerName/ConsumerName.csv"),
+    "document_ontology":
+        pathlib.Path("AccessoryFiles/DocumentOntology/DocumentOntology.csv"),
+    "radiology_playbook":
+        pathlib.Path("AccessoryFiles/LoincRsnaRadiologyPlaybook/LoincRsnaRadiologyPlaybook.csv"),
+    "ieee_device_mapping":
+        pathlib.Path(
+            "AccessoryFiles/LoincIeeeMedicalDeviceCodeMappingTable/LoincIeeeMedicalDeviceCodeMappingTable.csv"
+        ),
+    "universal_lab_orders":
+        pathlib.Path(
+            "AccessoryFiles/LoincUniversalLabOrdersValueSet/LoincUniversalLabOrdersValueSet.csv"),
+    "zh_cn5":
+        pathlib.Path("AccessoryFiles/LinguisticVariants/zhCN5LinguisticVariant.csv"),
 }
 
 TABLE_INDEXES: dict[str, list[tuple[str, ...]]] = {
@@ -85,9 +99,7 @@ def _sanitize_ident(name: str) -> str:
     return IDENT_RE.sub("_", name)
 
 
-def _import_csv_table(
-    conn: sqlite3.Connection, table_name: str, csv_path: pathlib.Path
-) -> int:
+def _import_csv_table(conn: sqlite3.Connection, table_name: str, csv_path: pathlib.Path) -> int:
     with csv_path.open("r", encoding="utf-8-sig", newline="") as fh:
         reader = csv.reader(fh)
         header = next(reader, None)
@@ -105,7 +117,7 @@ def _import_csv_table(
         for row in reader:
             if len(row) < len(cols):
                 row = row + [""] * (len(cols) - len(row))
-            batch.append(row[: len(cols)])
+            batch.append(row[:len(cols)])
             if len(batch) >= 10000:
                 conn.executemany(insert_sql, batch)
                 total += len(batch)
@@ -119,9 +131,7 @@ def _import_csv_table(
         if all(c in cols for c in safe_cols):
             idx_name = f"idx_{table_name}_{'_'.join(safe_cols)}"
             col_list = ", ".join(f'"{c}"' for c in safe_cols)
-            conn.execute(
-                f'CREATE INDEX IF NOT EXISTS "{idx_name}" ON "{table_name}" ({col_list})'
-            )
+            conn.execute(f'CREATE INDEX IF NOT EXISTS "{idx_name}" ON "{table_name}" ({col_list})')
     return total
 
 
@@ -146,25 +156,20 @@ def _dedupe_related(raw: str, skip_terms: set[str], max_chars: int = 220) -> str
     return "; ".join(kept)
 
 
-def _build_loinc_summaries(
-    conn: sqlite3.Connection, data_dir: pathlib.Path
-) -> int:
+def _build_loinc_summaries(conn: sqlite3.Connection, data_dir: pathlib.Path) -> int:
     t0 = time.monotonic()
 
     # 1. Consumer names
     consumer_by_code: dict[str, str] = {}
-    with (data_dir / LOINC_TABLES["consumer_name"]).open(
-        "r", encoding="utf-8-sig", newline=""
-    ) as fh:
+    with (data_dir / LOINC_TABLES["consumer_name"]).open("r", encoding="utf-8-sig",
+                                                         newline="") as fh:
         for row in csv.DictReader(fh):
             if row["ConsumerName"]:
                 consumer_by_code[row["LoincNumber"]] = row["ConsumerName"]
 
     # 2. zhCN5 linguistic variant -> Taiwan Traditional Chinese via OpenCC s2twp
     zh_by_code: dict[str, dict[str, str]] = {}
-    with (data_dir / LOINC_TABLES["zh_cn5"]).open(
-        "r", encoding="utf-8-sig", newline=""
-    ) as fh:
+    with (data_dir / LOINC_TABLES["zh_cn5"]).open("r", encoding="utf-8-sig", newline="") as fh:
         for row in csv.DictReader(fh):
             code = row["LOINC_NUM"]
             comp_raw = row["COMPONENT"]
@@ -189,44 +194,45 @@ def _build_loinc_summaries(
                 max_chars=220,
             )
             zh_by_code[code] = {
-                "comp_tw": comp_tw,
-                "prop_tw": prop_tw,
-                "time_tw": time_tw,
-                "sys_tw": sys_tw,
-                "scale_tw": scale_tw,
-                "meth_tw": meth_tw,
-                "cls_tw": cls_tw,
-                "rel_tw": rel_tw,
-                "raw_cn": " ".join(
-                    x
-                    for x in (comp_raw, sys_raw, meth_raw, cls_raw, rel_raw[:200])
-                    if x
-                ),
+                "comp_tw":
+                    comp_tw,
+                "prop_tw":
+                    prop_tw,
+                "time_tw":
+                    time_tw,
+                "sys_tw":
+                    sys_tw,
+                "scale_tw":
+                    scale_tw,
+                "meth_tw":
+                    meth_tw,
+                "cls_tw":
+                    cls_tw,
+                "rel_tw":
+                    rel_tw,
+                "raw_cn":
+                    " ".join(x for x in (comp_raw, sys_raw, meth_raw, cls_raw, rel_raw[:200]) if x),
             }
 
     # 3. Part -> SNOMED CT external code mappings
     snomed_by_part: dict[str, list[dict[str, str]]] = collections.defaultdict(list)
-    with (data_dir / LOINC_TABLES["part_related_code"]).open(
-        "r", encoding="utf-8-sig", newline=""
-    ) as fh:
+    with (data_dir / LOINC_TABLES["part_related_code"]).open("r", encoding="utf-8-sig",
+                                                             newline="") as fh:
         for row in csv.DictReader(fh):
             if row["ExtCodeSystem"] == "http://snomed.info/sct":
-                snomed_by_part[row["PartNumber"]].append(
-                    {
-                        "part_number": row["PartNumber"],
-                        "part_name": row["PartName"],
-                        "part_type": row["PartTypeName"],
-                        "snomed_id": row["ExtCodeId"],
-                        "snomed_name": row["ExtCodeDisplayName"],
-                        "equivalence": row["Equivalence"],
-                    }
-                )
+                snomed_by_part[row["PartNumber"]].append({
+                    "part_number": row["PartNumber"],
+                    "part_name": row["PartName"],
+                    "part_type": row["PartTypeName"],
+                    "snomed_id": row["ExtCodeId"],
+                    "snomed_name": row["ExtCodeDisplayName"],
+                    "equivalence": row["Equivalence"],
+                })
 
     snomed_by_loinc: dict[str, list[dict[str, str]]] = collections.defaultdict(list)
     seen_snomed_pair: set[tuple[str, str, str]] = set()
-    with (data_dir / LOINC_TABLES["part_link_primary"]).open(
-        "r", encoding="utf-8-sig", newline=""
-    ) as fh:
+    with (data_dir / LOINC_TABLES["part_link_primary"]).open("r", encoding="utf-8-sig",
+                                                             newline="") as fh:
         for row in csv.DictReader(fh):
             pnum = row["PartNumber"]
             if pnum not in snomed_by_part:
@@ -241,9 +247,9 @@ def _build_loinc_summaries(
     # 4. Component hierarchy labels
     part_labels: dict[str, str] = {}
     hier_parents_by_code: dict[str, list[str]] = collections.defaultdict(list)
-    with (data_dir / LOINC_TABLES["component_hierarchy"]).open(
-        "r", encoding="utf-8-sig", newline=""
-    ) as fh:
+    with (data_dir / LOINC_TABLES["component_hierarchy"]).open("r",
+                                                               encoding="utf-8-sig",
+                                                               newline="") as fh:
         for row in csv.DictReader(fh):
             code = row["CODE"]
             text = row["CODE_TEXT"]
@@ -254,16 +260,13 @@ def _build_loinc_summaries(
 
     # 5. Read core LOINC rows and build loinc_summary + loinc_fts
     loinc_rows: list[dict[str, str]] = []
-    with (data_dir / LOINC_TABLES["loinc"]).open(
-        "r", encoding="utf-8-sig", newline=""
-    ) as fh:
+    with (data_dir / LOINC_TABLES["loinc"]).open("r", encoding="utf-8-sig", newline="") as fh:
         for row in csv.DictReader(fh):
             loinc_rows.append(row)
     loinc_rows.sort(key=lambda r: r["LOINC_NUM"])
 
     conn.execute("DROP TABLE IF EXISTS loinc_summary")
-    conn.execute(
-        """
+    conn.execute("""
         CREATE TABLE loinc_summary (
             vec_idx INTEGER PRIMARY KEY,
             loinc_num TEXT UNIQUE NOT NULL,
@@ -285,11 +288,9 @@ def _build_loinc_summaries(
             snomed_mappings_json TEXT NOT NULL,
             search_doc TEXT NOT NULL
         )
-        """
-    )
+        """)
     conn.execute("DROP TABLE IF EXISTS loinc_fts")
-    conn.execute(
-        """
+    conn.execute("""
         CREATE VIRTUAL TABLE loinc_fts USING fts5(
             vec_idx UNINDEXED,
             loinc_num UNINDEXED,
@@ -301,8 +302,7 @@ def _build_loinc_summaries(
             copyright_origin UNINDEXED,
             fts_tokens
         )
-        """
-    )
+        """)
 
     summary_batch: list[tuple[object, ...]] = []
     fts_batch: list[tuple[object, ...]] = []
@@ -315,9 +315,7 @@ def _build_loinc_summaries(
         scale_typ = row.get("SCALE_TYP") or ""
         system = row.get("SYSTEM") or ""
         order_obs = row.get("ORDER_OBS") or ""
-        copyright_origin = (
-            "3rdParty" if row.get("EXTERNAL_COPYRIGHT_NOTICE") else "LOINC"
-        )
+        copyright_origin = ("3rdParty" if row.get("EXTERNAL_COPYRIGHT_NOTICE") else "LOINC")
         lcn = row.get("LONG_COMMON_NAME") or ""
         shortname = row.get("SHORTNAME") or ""
         display_name = row.get("DisplayName") or ""
@@ -335,22 +333,16 @@ def _build_loinc_summaries(
         snomed_maps = snomed_by_loinc.get(code, [])
         hier_parent_names = list(
             dict.fromkeys(
-                part_labels[p]
-                for p in hier_parents_by_code.get(code, [])
-                if p in part_labels
-            )
-        )
+                part_labels[p] for p in hier_parents_by_code.get(code, []) if p in part_labels))
 
         # Build bilingual search document
         doc_lines = [lcn or shortname or row["COMPONENT"]]
         alt_names = [
-            f"{label}: {val}"
-            for label, val in (
+            f"{label}: {val}" for label, val in (
                 ("Short", shortname),
                 ("Display", display_name),
                 ("Consumer", consumer_name),
-            )
-            if val and val != lcn
+            ) if val and val != lcn
         ]
         if alt_names:
             doc_lines.append(" | ".join(alt_names))
@@ -397,66 +389,58 @@ def _build_loinc_summaries(
 
         search_doc = "\n".join(doc_lines)
 
-        summary_batch.append(
-            (
-                vec_idx,
-                code,
-                status,
-                classtype,
-                loinc_class,
-                scale_typ,
-                system,
-                order_obs,
-                copyright_origin,
-                lcn,
-                shortname,
-                display_name,
-                consumer_name,
-                zh_comp,
-                zh_sys,
-                zh_meth,
-                zh_rel,
-                json.dumps(snomed_maps, ensure_ascii=False),
-                search_doc,
-            )
-        )
+        summary_batch.append((
+            vec_idx,
+            code,
+            status,
+            classtype,
+            loinc_class,
+            scale_typ,
+            system,
+            order_obs,
+            copyright_origin,
+            lcn,
+            shortname,
+            display_name,
+            consumer_name,
+            zh_comp,
+            zh_sys,
+            zh_meth,
+            zh_rel,
+            json.dumps(snomed_maps, ensure_ascii=False),
+            search_doc,
+        ))
 
-        fts_source = " ".join(
-            x
-            for x in (
-                code,
-                lcn,
-                shortname,
-                display_name,
-                consumer_name,
-                row.get("COMPONENT") or "",
-                system,
-                row.get("METHOD_TYP") or "",
-                loinc_class,
-                en_rel,
-                zh_comp,
-                zh_sys,
-                zh_meth,
-                zh_cls,
-                zh_rel,
-                zh.get("raw_cn", ""),
-            )
-            if x
-        )
+        fts_source = " ".join(x for x in (
+            code,
+            lcn,
+            shortname,
+            display_name,
+            consumer_name,
+            row.get("COMPONENT") or "",
+            system,
+            row.get("METHOD_TYP") or "",
+            loinc_class,
+            en_rel,
+            zh_comp,
+            zh_sys,
+            zh_meth,
+            zh_cls,
+            zh_rel,
+            zh.get("raw_cn", ""),
+        ) if x)
         fts_tokens = tokenize_for_fts_index(fts_source)
-        fts_batch.append(
-            (
-                vec_idx,
-                code,
-                status,
-                classtype,
-                loinc_class,
-                scale_typ,
-                system,
-                copyright_origin,
-                fts_tokens,
-            )
-        )
+        fts_batch.append((
+            vec_idx,
+            code,
+            status,
+            classtype,
+            loinc_class,
+            scale_typ,
+            system,
+            copyright_origin,
+            fts_tokens,
+        ))
 
         if len(summary_batch) >= 10000:
             conn.executemany(
@@ -482,20 +466,14 @@ def _build_loinc_summaries(
         )
 
     conn.execute("CREATE INDEX IF NOT EXISTS idx_ls_status ON loinc_summary(status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ls_classtype ON loinc_summary(classtype)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ls_class ON loinc_summary(loinc_class)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_ls_scale ON loinc_summary(scale_typ)")
     conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_ls_classtype ON loinc_summary(classtype)"
-    )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_ls_class ON loinc_summary(loinc_class)"
-    )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_ls_scale ON loinc_summary(scale_typ)"
-    )
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_ls_lcn_lower ON loinc_summary(LOWER(long_common_name))"
-    )
+        "CREATE INDEX IF NOT EXISTS idx_ls_lcn_lower ON loinc_summary(LOWER(long_common_name))")
     elapsed = time.monotonic() - t0
-    print(f"[LOINC] Built loinc_summary + loinc_fts for {len(loinc_rows):,} terms in {elapsed:.1f}s")
+    print(
+        f"[LOINC] Built loinc_summary + loinc_fts for {len(loinc_rows):,} terms in {elapsed:.1f}s")
     return len(loinc_rows)
 
 
@@ -546,9 +524,7 @@ def build_loinc_vectors(
 
     conn = sqlite3.connect(sqlite_path)
     try:
-        rows = conn.execute(
-            "SELECT search_doc FROM loinc_summary ORDER BY vec_idx"
-        ).fetchall()
+        rows = conn.execute("SELECT search_doc FROM loinc_summary ORDER BY vec_idx").fetchall()
     finally:
         conn.close()
 

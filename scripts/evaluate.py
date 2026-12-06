@@ -19,11 +19,11 @@ from knowledge_db.config import DEFAULT_RERANK
 
 
 def evaluate_suite(
-    client: KnowledgeDBClient,
-    cases: dict[str, list[dict[str, Any]]],
-    k: int = 10,
-    rerank: bool = DEFAULT_RERANK,
-    targets: tuple[str, ...] = ("snomed", "loinc"),
+        client: KnowledgeDBClient,
+        cases: dict[str, list[dict[str, Any]]],
+        k: int = 10,
+        rerank: bool = DEFAULT_RERANK,
+        targets: tuple[str, ...] = ("snomed", "loinc"),
 ) -> dict[str, Any]:
     summary: dict[str, Any] = {}
     if "snomed" in targets:
@@ -55,9 +55,7 @@ def evaluate_suite(
 
             codes = [r["code"] for r in res]
             expected = set(case["expected_any"])
-            rank = next(
-                (idx + 1 for idx, code in enumerate(codes) if code in expected), None
-            )
+            rank = next((idx + 1 for idx, code in enumerate(codes) if code in expected), None)
             if rank == 1:
                 hits_at_1 += 1
             if rank is not None and rank <= 5:
@@ -68,21 +66,17 @@ def evaluate_suite(
 
             top_label = ""
             if res:
-                top_label = res[0].get("preferred_term") or res[0].get(
-                    "long_common_name", ""
-                )
-            details.append(
-                {
-                    "id": case["id"],
-                    "lang": case["lang"],
-                    "query": case["query"],
-                    "rank": rank,
-                    "top1": codes[0] if codes else None,
-                    "top1_label": top_label,
-                    "top5": codes[:5],
-                    "latency_ms": round(dt_ms, 1),
-                }
-            )
+                top_label = res[0].get("preferred_term") or res[0].get("long_common_name", "")
+            details.append({
+                "id": case["id"],
+                "lang": case["lang"],
+                "query": case["query"],
+                "rank": rank,
+                "top1": codes[0] if codes else None,
+                "top1_label": top_label,
+                "top5": codes[:5],
+                "latency_ms": round(dt_ms, 1),
+            })
 
         n = len(domain_cases)
         summary[domain] = {
@@ -120,28 +114,20 @@ def main() -> None:
     targets = ("snomed", "loinc") if args.target == "all" else (args.target,)
     cases = json.loads(args.suite.read_text(encoding="utf-8"))
     client = KnowledgeDBClient()
-    report = evaluate_suite(
-        client, cases, k=args.k, rerank=args.rerank, targets=targets
-    )
+    report = evaluate_suite(client, cases, k=args.k, rerank=args.rerank, targets=targets)
 
     for domain, stats in report.items():
-        print(
-            f"=== {domain.upper()} (rerank={args.rerank}) === "
-            f"R@1={stats['recall@1']:.2%} R@5={stats['recall@5']:.2%} "
-            f"R@{args.k}={stats[f'recall@{args.k}']:.2%} MRR={stats['mrr']:.3f} "
-            f"avg={stats['avg_latency_ms']}ms"
-        )
+        print(f"=== {domain.upper()} (rerank={args.rerank}) === "
+              f"R@1={stats['recall@1']:.2%} R@5={stats['recall@5']:.2%} "
+              f"R@{args.k}={stats[f'recall@{args.k}']:.2%} MRR={stats['mrr']:.3f} "
+              f"avg={stats['avg_latency_ms']}ms")
         for d in stats["details"]:
             status = f"rank={d['rank']}" if d["rank"] else "MISS"
-            print(
-                f"  [{d['lang']:5s}] {d['id']:24s} -> {status:8s} "
-                f"top1={d['top1']} ({d['top1_label'][:45]}) [{d['latency_ms']}ms]"
-            )
+            print(f"  [{d['lang']:5s}] {d['id']:24s} -> {status:8s} "
+                  f"top1={d['top1']} ({d['top1_label'][:45]}) [{d['latency_ms']}ms]")
 
     if args.out:
-        args.out.write_text(
-            json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
+        args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 if __name__ == "__main__":

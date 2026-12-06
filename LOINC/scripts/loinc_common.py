@@ -11,35 +11,69 @@ LOINC_DIR = pathlib.Path(__file__).resolve().parent.parent
 DATA_DIR = LOINC_DIR / "data"
 
 KEY_TABLES: dict[str, pathlib.Path] = {
-    "loinc": DATA_DIR / "LoincTable" / "Loinc.csv",
-    "loinc_core": DATA_DIR / "LoincTableCore" / "LoincTableCore.csv",
-    "map_to": DATA_DIR / "LoincTable" / "MapTo.csv",
-    "source_organization": DATA_DIR / "LoincTable" / "SourceOrganization.csv",
-    "part": DATA_DIR / "AccessoryFiles" / "PartFile" / "Part.csv",
-    "part_link_primary": DATA_DIR / "AccessoryFiles" / "PartFile" / "LoincPartLink_Primary.csv",
-    "part_link_supplementary": DATA_DIR / "AccessoryFiles" / "PartFile" / "LoincPartLink_Supplementary.csv",
-    "part_related_code": DATA_DIR / "AccessoryFiles" / "PartFile" / "PartRelatedCodeMapping.csv",
-    "answer_list": DATA_DIR / "AccessoryFiles" / "AnswerFile" / "AnswerList.csv",
-    "answer_list_link": DATA_DIR / "AccessoryFiles" / "AnswerFile" / "LoincAnswerListLink.csv",
-    "panels_and_forms": DATA_DIR / "AccessoryFiles" / "PanelsAndForms" / "PanelsAndForms.csv",
-    "parent_group": DATA_DIR / "AccessoryFiles" / "GroupFile" / "ParentGroup.csv",
-    "parent_group_attr": DATA_DIR / "AccessoryFiles" / "GroupFile" / "ParentGroupAttributes.csv",
-    "group": DATA_DIR / "AccessoryFiles" / "GroupFile" / "Group.csv",
-    "group_attr": DATA_DIR / "AccessoryFiles" / "GroupFile" / "GroupAttributes.csv",
-    "group_terms": DATA_DIR / "AccessoryFiles" / "GroupFile" / "GroupLoincTerms.csv",
-    "component_hierarchy": DATA_DIR / "AccessoryFiles" / "ComponentHierarchyBySystem" / "ComponentHierarchyBySystem.csv",
-    "consumer_name": DATA_DIR / "AccessoryFiles" / "ConsumerName" / "ConsumerName.csv",
-    "document_ontology": DATA_DIR / "AccessoryFiles" / "DocumentOntology" / "DocumentOntology.csv",
-    "imaging_documents": DATA_DIR / "AccessoryFiles" / "ImagingDocuments" / "ImagingDocumentCodes.csv",
-    "radiology_playbook": DATA_DIR / "AccessoryFiles" / "LoincRsnaRadiologyPlaybook" / "LoincRsnaRadiologyPlaybook.csv",
-    "ieee_device_mapping": DATA_DIR / "AccessoryFiles" / "LoincIeeeMedicalDeviceCodeMappingTable" / "LoincIeeeMedicalDeviceCodeMappingTable.csv",
-    "universal_lab_orders": DATA_DIR / "AccessoryFiles" / "LoincUniversalLabOrdersValueSet" / "LoincUniversalLabOrdersValueSet.csv",
-    "updates": DATA_DIR / "AccessoryFiles" / "Updates" / "Updates.csv",
-    "updates_additional": DATA_DIR / "AccessoryFiles" / "Updates" / "UpdatesAdditionalFields.csv",
-    "loinc_change_snapshot": DATA_DIR / "AccessoryFiles" / "ChangeSnapshot" / "LoincChangeSnapshot.csv",
-    "part_change_snapshot": DATA_DIR / "AccessoryFiles" / "ChangeSnapshot" / "PartChangeSnapshot.csv",
-    "names_history": DATA_DIR / "AccessoryFiles" / "LoincNamesEffectiveDateHistory" / "LoincNamesEffectiveDateHistory.csv",
-    "linguistic_variants": DATA_DIR / "AccessoryFiles" / "LinguisticVariants" / "LinguisticVariants.csv",
+    "loinc":
+        DATA_DIR / "LoincTable" / "Loinc.csv",
+    "loinc_core":
+        DATA_DIR / "LoincTableCore" / "LoincTableCore.csv",
+    "map_to":
+        DATA_DIR / "LoincTable" / "MapTo.csv",
+    "source_organization":
+        DATA_DIR / "LoincTable" / "SourceOrganization.csv",
+    "part":
+        DATA_DIR / "AccessoryFiles" / "PartFile" / "Part.csv",
+    "part_link_primary":
+        DATA_DIR / "AccessoryFiles" / "PartFile" / "LoincPartLink_Primary.csv",
+    "part_link_supplementary":
+        DATA_DIR / "AccessoryFiles" / "PartFile" / "LoincPartLink_Supplementary.csv",
+    "part_related_code":
+        DATA_DIR / "AccessoryFiles" / "PartFile" / "PartRelatedCodeMapping.csv",
+    "answer_list":
+        DATA_DIR / "AccessoryFiles" / "AnswerFile" / "AnswerList.csv",
+    "answer_list_link":
+        DATA_DIR / "AccessoryFiles" / "AnswerFile" / "LoincAnswerListLink.csv",
+    "panels_and_forms":
+        DATA_DIR / "AccessoryFiles" / "PanelsAndForms" / "PanelsAndForms.csv",
+    "parent_group":
+        DATA_DIR / "AccessoryFiles" / "GroupFile" / "ParentGroup.csv",
+    "parent_group_attr":
+        DATA_DIR / "AccessoryFiles" / "GroupFile" / "ParentGroupAttributes.csv",
+    "group":
+        DATA_DIR / "AccessoryFiles" / "GroupFile" / "Group.csv",
+    "group_attr":
+        DATA_DIR / "AccessoryFiles" / "GroupFile" / "GroupAttributes.csv",
+    "group_terms":
+        DATA_DIR / "AccessoryFiles" / "GroupFile" / "GroupLoincTerms.csv",
+    "component_hierarchy":
+        DATA_DIR / "AccessoryFiles" / "ComponentHierarchyBySystem" /
+        "ComponentHierarchyBySystem.csv",
+    "consumer_name":
+        DATA_DIR / "AccessoryFiles" / "ConsumerName" / "ConsumerName.csv",
+    "document_ontology":
+        DATA_DIR / "AccessoryFiles" / "DocumentOntology" / "DocumentOntology.csv",
+    "imaging_documents":
+        DATA_DIR / "AccessoryFiles" / "ImagingDocuments" / "ImagingDocumentCodes.csv",
+    "radiology_playbook":
+        DATA_DIR / "AccessoryFiles" / "LoincRsnaRadiologyPlaybook" /
+        "LoincRsnaRadiologyPlaybook.csv",
+    "ieee_device_mapping":
+        DATA_DIR / "AccessoryFiles" / "LoincIeeeMedicalDeviceCodeMappingTable" /
+        "LoincIeeeMedicalDeviceCodeMappingTable.csv",
+    "universal_lab_orders":
+        DATA_DIR / "AccessoryFiles" / "LoincUniversalLabOrdersValueSet" /
+        "LoincUniversalLabOrdersValueSet.csv",
+    "updates":
+        DATA_DIR / "AccessoryFiles" / "Updates" / "Updates.csv",
+    "updates_additional":
+        DATA_DIR / "AccessoryFiles" / "Updates" / "UpdatesAdditionalFields.csv",
+    "loinc_change_snapshot":
+        DATA_DIR / "AccessoryFiles" / "ChangeSnapshot" / "LoincChangeSnapshot.csv",
+    "part_change_snapshot":
+        DATA_DIR / "AccessoryFiles" / "ChangeSnapshot" / "PartChangeSnapshot.csv",
+    "names_history":
+        DATA_DIR / "AccessoryFiles" / "LoincNamesEffectiveDateHistory" /
+        "LoincNamesEffectiveDateHistory.csv",
+    "linguistic_variants":
+        DATA_DIR / "AccessoryFiles" / "LinguisticVariants" / "LinguisticVariants.csv",
 }
 
 

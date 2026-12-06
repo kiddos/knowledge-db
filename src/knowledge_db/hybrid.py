@@ -67,9 +67,7 @@ class VectorStore:
         assert self._vectors is not None
         return int(self._vectors.shape[0])
 
-    def score_indices(
-        self, query_vec: np.ndarray, vec_indices: Sequence[int]
-    ) -> dict[int, float]:
+    def score_indices(self, query_vec: np.ndarray, vec_indices: Sequence[int]) -> dict[int, float]:
         """Compute exact cosine similarity for specific vector row indices."""
         if not vec_indices:
             return {}
@@ -104,15 +102,11 @@ class VectorStore:
         if allowed_indices is None and allowed_set is None:
             matches = self._index.search(q.astype(np.float16), top_n, exact=exact)
             return [
-                (int(key), float(1.0 - dist))
-                for key, dist in zip(matches.keys, matches.distances)
+                (int(key), float(1.0 - dist)) for key, dist in zip(matches.keys, matches.distances)
             ]
 
-        n_allowed = (
-            int(allowed_indices.shape[0])
-            if allowed_indices is not None
-            else len(allowed_set or ())
-        )
+        n_allowed = (int(allowed_indices.shape[0])
+                     if allowed_indices is not None else len(allowed_set or ()))
         if n_allowed == 0:
             return []
 
@@ -122,9 +116,8 @@ class VectorStore:
         oversample = min(self.size, max(top_n * 3, 200))
         matches = self._index.search(q.astype(np.float16), oversample, exact=exact)
         valid_set = (
-            allowed_set
-            if allowed_set is not None
-            else set(int(x) for x in allowed_indices.tolist())  # type: ignore[union-attr]
+            allowed_set if allowed_set is not None else set(
+                int(x) for x in allowed_indices.tolist())  # type: ignore[union-attr]
         )
         filtered: list[tuple[int, float]] = []
         for key, dist in zip(matches.keys, matches.distances):
@@ -138,16 +131,15 @@ class VectorStore:
             return self._exact_subset_search(q, allowed_indices, top_n)
         return filtered
 
-    def _exact_subset_search(
-        self, query_f32: np.ndarray, allowed_indices: np.ndarray, top_n: int
-    ) -> list[tuple[int, float]]:
+    def _exact_subset_search(self, query_f32: np.ndarray, allowed_indices: np.ndarray,
+                             top_n: int) -> list[tuple[int, float]]:
         assert self._vectors is not None
         chunk_size = 50000
         k = min(top_n, int(allowed_indices.shape[0]))
         best_scores: list[tuple[int, float]] = []
 
         for start in range(0, int(allowed_indices.shape[0]), chunk_size):
-            idx_chunk = allowed_indices[start : start + chunk_size]
+            idx_chunk = allowed_indices[start:start + chunk_size]
             sub_vecs = self._vectors[idx_chunk].astype(np.float32, copy=False)
             sims = sub_vecs @ query_f32
             if sims.shape[0] > k:
@@ -210,20 +202,18 @@ def encode_corpus_to_memmap(
     start_idx = 0
     if vectors_path.exists() and ckpt_path.exists():
         ckpt = json.loads(ckpt_path.read_text(encoding="utf-8"))
-        if (
-            ckpt.get("total") == total
-            and ckpt.get("ndim") == ndim
-            and ckpt.get("model_id") == model_id
-        ):
+        if (ckpt.get("total") == total and ckpt.get("ndim") == ndim and
+                ckpt.get("model_id") == model_id):
             start_idx = int(ckpt.get("completed", 0))
             print(f"[{label}] Resuming embedding from {start_idx:,}/{total:,}")
 
     mode = "r+" if start_idx > 0 and vectors_path.exists() else "w+"
     if mode == "w+":
         start_idx = 0
-    mmap = np.lib.format.open_memmap(
-        str(vectors_path), mode=mode, dtype=np.float16, shape=(total, ndim)
-    )
+    mmap = np.lib.format.open_memmap(str(vectors_path),
+                                     mode=mode,
+                                     dtype=np.float16,
+                                     shape=(total, ndim))
 
     t0 = time.monotonic()
     encode_fn = getattr(embedder, "encode_passages", None) or embedder.encode
@@ -238,14 +228,12 @@ def encode_corpus_to_memmap(
         mmap[chunk_start:chunk_end] = vecs
         mmap.flush()
         ckpt_path.write_text(
-            json.dumps(
-                {
-                    "total": total,
-                    "ndim": ndim,
-                    "model_id": model_id,
-                    "completed": chunk_end,
-                }
-            ),
+            json.dumps({
+                "total": total,
+                "ndim": ndim,
+                "model_id": model_id,
+                "completed": chunk_end,
+            }),
             encoding="utf-8",
         )
         elapsed = time.monotonic() - t0
@@ -301,9 +289,9 @@ def run_fts_search(
                 ORDER BY best_score DESC
                 LIMIT ?
             """
-            rows = conn.execute(
-                sql, [match_expr, *base_params, min(fetch_limit * 2, 120), fetch_limit]
-            ).fetchall()
+            rows = conn.execute(sql,
+                                [match_expr, *base_params,
+                                 min(fetch_limit * 2, 120), fetch_limit]).fetchall()
         else:
             sql = f"""
                 SELECT vec_idx, (-bm25({fts_table}) + ({bonus_expr})) AS lex_score
@@ -312,9 +300,7 @@ def run_fts_search(
                 ORDER BY bm25({fts_table})
                 LIMIT ?
             """
-            rows = conn.execute(
-                sql, [match_expr, *base_params, fetch_limit]
-            ).fetchall()
+            rows = conn.execute(sql, [match_expr, *base_params, fetch_limit]).fetchall()
         return [(int(r[0]), float(r[1])) for r in rows]
 
     merged: dict[int, float] = {}
@@ -418,12 +404,9 @@ def run_hybrid_retrieval(
         scores = reranker.score(query, docs, rerank_instruction)
         for hit, r_score in zip(to_score, scores):
             hit.rerank_score = r_score
-            hit.final_score = (
-                r_score
-                + 0.15 * (hit.dense_score if hit.dense_score is not None else 0.0)
-                + 0.25 * hit.rrf_score
-                + 0.16 * priors.get(hit.vec_idx, 0.0)
-            )
+            hit.final_score = (r_score + 0.15 *
+                               (hit.dense_score if hit.dense_score is not None else 0.0) +
+                               0.25 * hit.rrf_score + 0.16 * priors.get(hit.vec_idx, 0.0))
         to_score.sort(key=lambda h: h.final_score, reverse=True)
 
     final_hits = pinned + to_score

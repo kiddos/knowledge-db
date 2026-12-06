@@ -64,6 +64,10 @@ Read `SNOMED-CT/notes.md` and `LOINC/notes.md` before modifying builders or sche
 # Run unit and FastAPI fixture tests (fast, CPU-only)
 .venv/bin/pytest -v
 
+# Format and check Python code style (Google style, 100-col limit via pyproject.toml)
+.venv/bin/yapf -i -r src tests scripts SNOMED-CT/scripts LOINC/scripts
+.venv/bin/yapf --diff -r src tests scripts SNOMED-CT/scripts LOINC/scripts
+
 # Evaluate bilingual EN + zh-TW benchmark on built DBs
 .venv/bin/python scripts/evaluate.py            # fast default (rerank=False)
 .venv/bin/python scripts/evaluate.py --rerank   # opt-in Qwen3-Reranker-0.6B
@@ -90,4 +94,4 @@ Read `SNOMED-CT/notes.md` and `LOINC/notes.md` before modifying builders or sche
 
 - **Keep shared retrieval logic in `hybrid.py` and `text_utils.py`** rather than duplicating search/rerank/tokenization logic between `snomed/` and `loinc/`.
 - **Do not overwrite or delete** `LOINC/data/`, `SNOMED-CT/data/`, or the prebuilt `db/` files unless explicitly rebuilding them.
-- **Verify changes** with `.venv/bin/pytest -v` after any code edit, and run `scripts/evaluate.py` when modifying retrieval, tokenization, or scoring logic.
+- **Verify changes** with `.venv/bin/pytest -v` and `.venv/bin/yapf --diff -r src tests scripts SNOMED-CT/scripts LOINC/scripts` after any code edit, and run `scripts/evaluate.py` when modifying retrieval, tokenization, or scoring logic.

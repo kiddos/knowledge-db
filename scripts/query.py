@@ -18,8 +18,7 @@ from knowledge_db.config import DEFAULT_RERANK
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Query SNOMED-CT or LOINC top-k codes from the built knowledge DB."
-    )
+        description="Query SNOMED-CT or LOINC top-k codes from the built knowledge DB.")
     parser.add_argument("target", choices=("snomed", "loinc"), help="Terminology to query")
     parser.add_argument("text", help="English or Traditional Chinese query text")
     parser.add_argument("-k", type=int, default=10, help="Number of results to return")

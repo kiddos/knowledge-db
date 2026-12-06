@@ -104,19 +104,25 @@ def render_markdown(entries: list[FileEntry], duplicates: list[list[FileEntry]])
     for e in entries:
         cols = str(e.columns) if e.columns is not None else "-"
         rows = f"{e.rows:,}" if e.rows is not None else "-"
-        lines.append(f"| `{e.rel_path}` | `{e.suffix or 'none'}` | {e.size_human} | {cols} | {rows} |")
+        lines.append(
+            f"| `{e.rel_path}` | `{e.suffix or 'none'}` | {e.size_human} | {cols} | {rows} |")
     return "\n".join(lines)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Inspect all files in SNOMED-CT/data.")
-    parser.add_argument("--data-dir", type=pathlib.Path, default=DATA_DIR, help="Path to SNOMED-CT/data")
+    parser.add_argument("--data-dir",
+                        type=pathlib.Path,
+                        default=DATA_DIR,
+                        help="Path to SNOMED-CT/data")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     parser.add_argument("--no-hash", action="store_true", help="Skip SHA-256 duplicate detection")
     parser.add_argument("--snapshot-only", action="store_true", help="Exclude Full/ release tables")
     args = parser.parse_args()
 
-    entries = scan_data_dir(args.data_dir, compute_hashes=not args.no_hash, snapshot_only=args.snapshot_only)
+    entries = scan_data_dir(args.data_dir,
+                            compute_hashes=not args.no_hash,
+                            snapshot_only=args.snapshot_only)
     duplicates = find_duplicates(entries)
 
     if args.format == "json":

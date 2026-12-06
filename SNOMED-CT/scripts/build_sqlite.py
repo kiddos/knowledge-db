@@ -20,7 +20,8 @@ TABLE_INDEXES: dict[str, list[tuple[str, ...]]] = {
     "relationship_concrete_values": [("sourceId", "active"), ("typeId",)],
     "owl_expression": [("referencedComponentId", "active"), ("refsetId",)],
     "simple_refset": [("referencedComponentId", "active"), ("refsetId",)],
-    "association_refset": [("referencedComponentId", "active"), ("targetComponentId", "active"), ("refsetId",)],
+    "association_refset": [("referencedComponentId", "active"), ("targetComponentId", "active"),
+                           ("refsetId",)],
     "attribute_value_refset": [("referencedComponentId", "active"), ("refsetId", "valueId")],
     "simple_map": [("referencedComponentId", "active"), ("mapTarget",), ("refsetId",)],
     "extended_map": [("referencedComponentId", "active"), ("mapTarget",), ("refsetId",)],
@@ -56,7 +57,10 @@ CORE_TABLES = (
     "mrcm_module_scope",
 )
 
-INTEGER_COLS = {"active", "relationshipGroup", "mapGroup", "mapPriority", "grouped", "attributeOrder", "descriptionLength"}
+INTEGER_COLS = {
+    "active", "relationshipGroup", "mapGroup", "mapPriority", "grouped", "attributeOrder",
+    "descriptionLength"
+}
 
 
 def import_rf2_table(conn: sqlite3.Connection, table_name: str, path: pathlib.Path) -> int:
@@ -66,10 +70,7 @@ def import_rf2_table(conn: sqlite3.Connection, table_name: str, path: pathlib.Pa
         if not header_line:
             return 0
         cols = header_line.rstrip("\r\n").split("\t")
-        col_defs = ", ".join(
-            f'"{c}" INTEGER' if c in INTEGER_COLS else f'"{c}" TEXT'
-            for c in cols
-        )
+        col_defs = ", ".join(f'"{c}" INTEGER' if c in INTEGER_COLS else f'"{c}" TEXT' for c in cols)
         placeholders = ", ".join("?" for _ in cols)
         conn.execute(f'DROP TABLE IF EXISTS "{table_name}"')
         conn.execute(f'CREATE TABLE "{table_name}" ({col_defs})')
@@ -108,22 +109,24 @@ def build_fts_index(conn: sqlite3.Connection) -> bool:
         conn.execute(
             "CREATE VIRTUAL TABLE description_fts USING fts5(conceptId UNINDEXED, typeId UNINDEXED, term)"
         )
-        conn.execute(
-            """
+        conn.execute("""
             INSERT INTO description_fts (conceptId, typeId, term)
             SELECT conceptId, typeId, term
             FROM description
             WHERE active = 1
-            """
-        )
+            """)
         return True
     except sqlite3.OperationalError:
         return False
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build an indexed SQLite database from SNOMED CT RF2.")
-    parser.add_argument("--data-dir", type=pathlib.Path, default=DATA_DIR, help="Path to SNOMED-CT/data")
+    parser = argparse.ArgumentParser(
+        description="Build an indexed SQLite database from SNOMED CT RF2.")
+    parser.add_argument("--data-dir",
+                        type=pathlib.Path,
+                        default=DATA_DIR,
+                        help="Path to SNOMED-CT/data")
     parser.add_argument(
         "--out",
         type=pathlib.Path,

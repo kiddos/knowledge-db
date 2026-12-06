@@ -53,10 +53,11 @@ def profile_loinc_table(path: pathlib.Path) -> dict[str, Any]:
                 if row[col].strip():
                     non_empty_counts[col] += 1
 
-    fill_rates = [
-        {"column": col, "non_empty": non_empty_counts[col], "pct": round(100.0 * non_empty_counts[col] / total, 2)}
-        for col in fieldnames
-    ]
+    fill_rates = [{
+        "column": col,
+        "non_empty": non_empty_counts[col],
+        "pct": round(100.0 * non_empty_counts[col] / total, 2)
+    } for col in fieldnames]
     return {
         "total_terms": total,
         "status": dict(status_counts.most_common()),
@@ -228,7 +229,8 @@ def profile_groups_and_hierarchy(data_dir: pathlib.Path) -> dict[str, Any]:
     leaf_loinc_codes = 0
     part_nodes = 0
     not_yet_cat = 0
-    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "ComponentHierarchyBySystem" / "ComponentHierarchyBySystem.csv"):
+    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "ComponentHierarchyBySystem" /
+                             "ComponentHierarchyBySystem.csv"):
         hier_rows += 1
         path = row["PATH_TO_ROOT"]
         code = row["CODE"]
@@ -262,7 +264,8 @@ def profile_groups_and_hierarchy(data_dir: pathlib.Path) -> dict[str, Any]:
 def profile_other_artifacts(data_dir: pathlib.Path) -> dict[str, Any]:
     doc_terms: set[str] = set()
     doc_part_types: collections.Counter[str] = collections.Counter()
-    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "DocumentOntology" / "DocumentOntology.csv"):
+    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "DocumentOntology" /
+                             "DocumentOntology.csv"):
         doc_terms.add(row["LoincNumber"])
         doc_part_types[row["PartTypeName"]] += 1
 
@@ -270,7 +273,8 @@ def profile_other_artifacts(data_dir: pathlib.Path) -> dict[str, Any]:
     rad_rids: set[str] = set()
     rad_rpids: set[str] = set()
     rad_part_types: collections.Counter[str] = collections.Counter()
-    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "LoincRsnaRadiologyPlaybook" / "LoincRsnaRadiologyPlaybook.csv"):
+    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "LoincRsnaRadiologyPlaybook" /
+                             "LoincRsnaRadiologyPlaybook.csv"):
         rad_terms.add(row["LoincNumber"])
         rad_part_types[row["PartTypeName"]] += 1
         if row["RID"].strip():
@@ -283,15 +287,18 @@ def profile_other_artifacts(data_dir: pathlib.Path) -> dict[str, Any]:
         upd_counts[row["RecType"]] += 1
 
     upd_add_counts: collections.Counter[str] = collections.Counter()
-    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "Updates" / "UpdatesAdditionalFields.csv"):
+    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "Updates" /
+                             "UpdatesAdditionalFields.csv"):
         upd_add_counts[row["RecType"]] += 1
 
     cs_loinc_props: collections.Counter[str] = collections.Counter()
-    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "ChangeSnapshot" / "LoincChangeSnapshot.csv"):
+    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "ChangeSnapshot" /
+                             "LoincChangeSnapshot.csv"):
         cs_loinc_props[row["Property"]] += 1
 
     cs_part_props: collections.Counter[str] = collections.Counter()
-    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "ChangeSnapshot" / "PartChangeSnapshot.csv"):
+    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "ChangeSnapshot" /
+                             "PartChangeSnapshot.csv"):
         prop = row.get("PROPERTY") or row.get("Property") or "<EMPTY>"
         cs_part_props[prop] += 1
 
@@ -354,7 +361,10 @@ def profile_other_artifacts(data_dir: pathlib.Path) -> dict[str, Any]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Profile LOINC 2.83 data distributions.")
-    parser.add_argument("--data-dir", type=pathlib.Path, default=DATA_DIR, help="Path to LOINC/data")
+    parser.add_argument("--data-dir",
+                        type=pathlib.Path,
+                        default=DATA_DIR,
+                        help="Path to LOINC/data")
     parser.add_argument("--out", type=pathlib.Path, help="Optional output JSON file path")
     args = parser.parse_args()
 

@@ -36,10 +36,7 @@ def resolve_counter(
     limit: int | None = 20,
 ) -> list[dict[str, Any]]:
     items = counter.most_common(limit)
-    return [
-        {"id": k, "label": labels.get(k, ""), "count": v}
-        for k, v in items
-    ]
+    return [{"id": k, "label": labels.get(k, ""), "count": v} for k, v in items]
 
 
 def profile_concepts(tables: dict[str, pathlib.Path]) -> dict[str, Any]:
@@ -85,7 +82,8 @@ def profile_concepts(tables: dict[str, pathlib.Path]) -> dict[str, Any]:
     }
 
 
-def profile_descriptions(tables: dict[str, pathlib.Path], active_concepts: set[str]) -> dict[str, Any]:
+def profile_descriptions(tables: dict[str, pathlib.Path],
+                         active_concepts: set[str]) -> dict[str, Any]:
     total = 0
     active = 0
     inactive = 0
@@ -207,16 +205,13 @@ def profile_language_refset(
             else:
                 inactive += 1
 
-    breakdown = [
-        {
-            "refsetId": r,
-            "refsetLabel": LANGUAGE_REFSET_LABELS.get(r, r),
-            "acceptabilityId": a,
-            "acceptabilityLabel": ACCEPTABILITY_LABELS.get(a, a),
-            "count": c,
-        }
-        for (r, a), c in refset_acceptability.most_common()
-    ]
+    breakdown = [{
+        "refsetId": r,
+        "refsetLabel": LANGUAGE_REFSET_LABELS.get(r, r),
+        "acceptabilityId": a,
+        "acceptabilityLabel": ACCEPTABILITY_LABELS.get(a, a),
+        "count": c,
+    } for (r, a), c in refset_acceptability.most_common()]
     return {
         "total_rows": total,
         "active_rows": active,
@@ -485,10 +480,14 @@ def profile_hierarchy(
                     seen.add(nxt)
                     queue.append(nxt)
         top_branches.append({
-            "conceptId": top_id,
-            "label": labels.get(top_id, ""),
-            "direct_active_children": sum(1 for c in children.get(top_id, []) if c in active_concepts),
-            "total_active_concepts_in_subtree": len(seen),
+            "conceptId":
+                top_id,
+            "label":
+                labels.get(top_id, ""),
+            "direct_active_children":
+                sum(1 for c in children.get(top_id, []) if c in active_concepts),
+            "total_active_concepts_in_subtree":
+                len(seen),
         })
 
     top_branches.sort(key=lambda x: x["total_active_concepts_in_subtree"], reverse=True)
@@ -505,7 +504,8 @@ def profile_hierarchy(
     }
 
 
-def profile_full_history(release_dir: pathlib.Path, snapshot_tables: dict[str, pathlib.Path]) -> dict[str, Any]:
+def profile_full_history(release_dir: pathlib.Path,
+                         snapshot_tables: dict[str, pathlib.Path]) -> dict[str, Any]:
     full_tables = get_release_tables(release_dir, "Full")
     table_comparison: list[dict[str, Any]] = []
     for key, fpath in full_tables.items():
@@ -543,8 +543,13 @@ def profile_full_history(release_dir: pathlib.Path, snapshot_tables: dict[str, p
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Profile SNOMED CT RF2 tables and hierarchies.")
-    parser.add_argument("--data-dir", type=pathlib.Path, default=DATA_DIR, help="Path to SNOMED-CT/data")
-    parser.add_argument("--include-full", action="store_true", help="Also profile Full/ historical row counts")
+    parser.add_argument("--data-dir",
+                        type=pathlib.Path,
+                        default=DATA_DIR,
+                        help="Path to SNOMED-CT/data")
+    parser.add_argument("--include-full",
+                        action="store_true",
+                        help="Also profile Full/ historical row counts")
     parser.add_argument("--out", type=pathlib.Path, help="Optional path to write JSON report")
     args = parser.parse_args()
 
@@ -561,7 +566,8 @@ def main() -> None:
     lang_refset = profile_language_refset(tables, active_ids, active_desc_to_concept)
     inferred_rels = profile_relationship_table(tables["relationship"], is_concrete=False)
     stated_rels = profile_relationship_table(tables["stated_relationship"], is_concrete=False)
-    concrete_rels = profile_relationship_table(tables["relationship_concrete_values"], is_concrete=True)
+    concrete_rels = profile_relationship_table(tables["relationship_concrete_values"],
+                                               is_concrete=True)
     owl = profile_owl(tables)
     simple_ref = profile_simple_refset(tables["simple_refset"])
     attr_val = profile_attribute_value(tables["attribute_value_refset"])
@@ -596,27 +602,23 @@ def main() -> None:
 
     # Replace internal raw counters with resolved lists
     concepts["definition_status_active_labeled"] = resolve_counter(
-        collections.Counter(concepts["definition_status_active"]), DEFINITION_STATUS_LABELS, None
-    )
+        collections.Counter(concepts["definition_status_active"]), DEFINITION_STATUS_LABELS, None)
     concepts["module_active_labeled"] = resolve_counter(
-        collections.Counter(concepts["module_active"]), labels, None
-    )
+        collections.Counter(concepts["module_active"]), labels, None)
     descriptions["type_active_labeled"] = resolve_counter(
-        collections.Counter(descriptions["type_active"]), DESCRIPTION_TYPE_LABELS, None
-    )
+        collections.Counter(descriptions["type_active"]), DESCRIPTION_TYPE_LABELS, None)
     descriptions["case_significance_active_labeled"] = resolve_counter(
-        collections.Counter(descriptions["case_significance_active"]), CASE_SIGNIFICANCE_LABELS, None
-    )
+        collections.Counter(descriptions["case_significance_active"]), CASE_SIGNIFICANCE_LABELS,
+        None)
 
     for rel_dict in (inferred_rels, stated_rels, concrete_rels):
         type_ctr = rel_dict.pop("_type_active")
         rel_dict["top_types_active"] = resolve_counter(type_ctr, labels, 25)
         rel_dict["characteristic_type_active_labeled"] = resolve_counter(
-            collections.Counter(rel_dict["characteristic_type_active"]), CHARACTERISTIC_TYPE_LABELS, None
-        )
+            collections.Counter(rel_dict["characteristic_type_active"]), CHARACTERISTIC_TYPE_LABELS,
+            None)
         rel_dict["modifier_active_labeled"] = resolve_counter(
-            collections.Counter(rel_dict["modifier_active"]), MODIFIER_LABELS, None
-        )
+            collections.Counter(rel_dict["modifier_active"]), MODIFIER_LABELS, None)
 
     owl["refsets_active"] = resolve_counter(owl.pop("_refset_active"), labels, None)
     simple_ref["refsets_active"] = resolve_counter(simple_ref.pop("_refset_active"), labels, None)
@@ -628,7 +630,8 @@ def main() -> None:
 
     ext_map["refsets_active"] = resolve_counter(ext_map.pop("_refset_active"), labels, None)
     ext_map["categories_active"] = resolve_counter(ext_map.pop("_category_active"), labels, None)
-    ext_map["correlations_active"] = resolve_counter(ext_map.pop("_correlation_active"), labels, None)
+    ext_map["correlations_active"] = resolve_counter(ext_map.pop("_correlation_active"), labels,
+                                                     None)
 
     hierarchy = profile_hierarchy(tables, active_ids, labels)
 

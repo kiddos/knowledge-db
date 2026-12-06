@@ -23,21 +23,19 @@ class SnomedQueryRequest(BaseModel):
     text: str = Field(..., min_length=1, description="English or Traditional Chinese query text")
     k: int = Field(DEFAULT_TOP_K, ge=1, le=MAX_TOP_K, description="Number of top codes to return")
     semantic_tag: str | None = Field(
-        None, description="Optional SNOMED semantic tag filter, e.g. 'disorder', 'procedure'"
-    )
+        None, description="Optional SNOMED semantic tag filter, e.g. 'disorder', 'procedure'")
     top_hierarchy: str | None = Field(
-        None, description="Optional top-level SNOMED hierarchy branch, e.g. 'Clinical finding'"
-    )
+        None, description="Optional top-level SNOMED hierarchy branch, e.g. 'Clinical finding'")
     has_icd10: bool | None = Field(
-        None, description="Optional filter requiring or excluding ICD-10 mapped concepts"
-    )
+        None, description="Optional filter requiring or excluding ICD-10 mapped concepts")
     rerank: bool = Field(
         DEFAULT_RERANK,
         description="Whether to apply optional Qwen3-Reranker-0.6B second-stage reranking",
     )
-    rerank_candidates: int = Field(
-        DEFAULT_RERANK_CANDIDATES, ge=1, le=120, description="Candidate pool size for reranker"
-    )
+    rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
+                                   ge=1,
+                                   le=120,
+                                   description="Candidate pool size for reranker")
 
 
 class LoincQueryRequest(BaseModel):
@@ -48,27 +46,23 @@ class LoincQueryRequest(BaseModel):
         description="LOINC statuses to include (defaults to ['ACTIVE']; pass [] for all statuses)",
     )
     classtype: str | None = Field(
-        None, description="LOINC ClassType ('1'=Lab, '2'=Clinical, '3'=Claims, '4'=Surveys)"
-    )
-    loinc_class: str | None = Field(
-        None, description="LOINC CLASS filter, e.g. 'CHEM', 'MICRO', 'RAD'"
-    )
+        None, description="LOINC ClassType ('1'=Lab, '2'=Clinical, '3'=Claims, '4'=Surveys)")
+    loinc_class: str | None = Field(None,
+                                    description="LOINC CLASS filter, e.g. 'CHEM', 'MICRO', 'RAD'")
     scale_typ: str | None = Field(
-        None, description="LOINC SCALE_TYP filter, e.g. 'Qn', 'Ord', 'Doc', 'Nom'"
-    )
-    system: str | None = Field(
-        None, description="LOINC SYSTEM filter, e.g. 'Ser/Plas', 'Bld', 'Urine'"
-    )
+        None, description="LOINC SCALE_TYP filter, e.g. 'Qn', 'Ord', 'Doc', 'Nom'")
+    system: str | None = Field(None,
+                               description="LOINC SYSTEM filter, e.g. 'Ser/Plas', 'Bld', 'Urine'")
     exclude_third_party_copyright: bool = Field(
-        False, description="Exclude terms carrying third-party copyright notices"
-    )
+        False, description="Exclude terms carrying third-party copyright notices")
     rerank: bool = Field(
         DEFAULT_RERANK,
         description="Whether to apply optional Qwen3-Reranker-0.6B second-stage reranking",
     )
-    rerank_candidates: int = Field(
-        DEFAULT_RERANK_CANDIDATES, ge=1, le=120, description="Candidate pool size for reranker"
-    )
+    rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
+                                   ge=1,
+                                   le=120,
+                                   description="Candidate pool size for reranker")
 
 
 class QueryResponse(BaseModel):
@@ -97,10 +91,8 @@ def create_app(
     application = FastAPI(
         title="SNOMED-CT & LOINC Bilingual Knowledge Database API",
         version="0.1.0",
-        description=(
-            "Bilingual (English + Traditional Chinese) hybrid vector + FTS5 + graph "
-            "retrieval API for SNOMED CT (2023-01-31) and LOINC (2.83)."
-        ),
+        description=("Bilingual (English + Traditional Chinese) hybrid vector + FTS5 + graph "
+                     "retrieval API for SNOMED CT (2023-01-31) and LOINC (2.83)."),
         lifespan=lifespan,
     )
     if client is not None:
@@ -116,13 +108,16 @@ def create_app(
     @application.get("/health")
     def health(db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
         return {
-            "status": "ok",
-            "embed_model": EMBED_MODEL_ID,
-            "rerank_model": RERANK_MODEL_ID,
-            "snomed_ready": db.snomed.sqlite_path.exists()
-            and db.snomed.vectors.index_path.exists(),
-            "loinc_ready": db.loinc.sqlite_path.exists()
-            and db.loinc.vectors.index_path.exists(),
+            "status":
+                "ok",
+            "embed_model":
+                EMBED_MODEL_ID,
+            "rerank_model":
+                RERANK_MODEL_ID,
+            "snomed_ready":
+                db.snomed.sqlite_path.exists() and db.snomed.vectors.index_path.exists(),
+            "loinc_ready":
+                db.loinc.sqlite_path.exists() and db.loinc.vectors.index_path.exists(),
         }
 
     @application.get("/api/v1/stats")
@@ -134,8 +129,7 @@ def create_app(
 
     @application.post("/api/v1/snomed/query", response_model=QueryResponse)
     def query_snomed(
-        req: SnomedQueryRequest, db: KnowledgeDBClient = Depends(get_client)
-    ) -> QueryResponse:
+        req: SnomedQueryRequest, db: KnowledgeDBClient = Depends(get_client)) -> QueryResponse:
         if not req.text.strip():
             raise HTTPException(status_code=422, detail="text must not be blank")
         results = db.query_snomed(
@@ -158,8 +152,7 @@ def create_app(
 
     @application.post("/api/v1/loinc/query", response_model=QueryResponse)
     def query_loinc(
-        req: LoincQueryRequest, db: KnowledgeDBClient = Depends(get_client)
-    ) -> QueryResponse:
+        req: LoincQueryRequest, db: KnowledgeDBClient = Depends(get_client)) -> QueryResponse:
         if not req.text.strip():
             raise HTTPException(status_code=422, detail="text must not be blank")
         results = db.query_loinc(
@@ -184,82 +177,72 @@ def create_app(
         )
 
     # Convenience aliases matching /snomed/query and /loinc/query
-    application.add_api_route(
-        "/snomed/query", query_snomed, methods=["POST"], response_model=QueryResponse
-    )
-    application.add_api_route(
-        "/loinc/query", query_loinc, methods=["POST"], response_model=QueryResponse
-    )
+    application.add_api_route("/snomed/query",
+                              query_snomed,
+                              methods=["POST"],
+                              response_model=QueryResponse)
+    application.add_api_route("/loinc/query",
+                              query_loinc,
+                              methods=["POST"],
+                              response_model=QueryResponse)
 
     @application.get("/api/v1/snomed/concepts/{sctid}")
     def get_snomed_concept(
-        sctid: str,
-        max_depth: int = Query(3, ge=1, le=6),
-        descendant_limit: int = Query(50, ge=1, le=200),
-        db: KnowledgeDBClient = Depends(get_client),
+            sctid: str,
+            max_depth: int = Query(3, ge=1, le=6),
+            descendant_limit: int = Query(50, ge=1, le=200),
+            db: KnowledgeDBClient = Depends(get_client),
     ) -> dict[str, Any]:
-        concept = db.snomed.get_concept(
-            sctid, max_depth=max_depth, descendant_limit=descendant_limit
-        )
+        concept = db.snomed.get_concept(sctid,
+                                        max_depth=max_depth,
+                                        descendant_limit=descendant_limit)
         if concept is None:
-            raise HTTPException(
-                status_code=404, detail=f"SNOMED-CT concept {sctid!r} not found"
-            )
+            raise HTTPException(status_code=404, detail=f"SNOMED-CT concept {sctid!r} not found")
         return concept
 
     @application.get("/api/v1/snomed/concepts/{sctid}/hierarchy")
     def get_snomed_hierarchy(
-        sctid: str,
-        direction: str = Query("both", pattern="^(ancestors|descendants|both)$"),
-        max_depth: int = Query(3, ge=1, le=6),
-        limit: int = Query(50, ge=1, le=200),
-        db: KnowledgeDBClient = Depends(get_client),
+            sctid: str,
+            direction: str = Query("both", pattern="^(ancestors|descendants|both)$"),
+            max_depth: int = Query(3, ge=1, le=6),
+            limit: int = Query(50, ge=1, le=200),
+            db: KnowledgeDBClient = Depends(get_client),
     ) -> dict[str, Any]:
-        hier = db.snomed.get_hierarchy(
-            sctid, direction=direction, max_depth=max_depth, limit=limit
-        )
+        hier = db.snomed.get_hierarchy(sctid, direction=direction, max_depth=max_depth, limit=limit)
         if hier is None:
-            raise HTTPException(
-                status_code=404, detail=f"SNOMED-CT concept {sctid!r} not found"
-            )
+            raise HTTPException(status_code=404, detail=f"SNOMED-CT concept {sctid!r} not found")
         return hier
 
     @application.get("/api/v1/snomed/maps/icd10/{icd10_code}")
     def lookup_snomed_by_icd10(
-        icd10_code: str,
-        limit: int = Query(20, ge=1, le=100),
-        db: KnowledgeDBClient = Depends(get_client),
+            icd10_code: str,
+            limit: int = Query(20, ge=1, le=100),
+            db: KnowledgeDBClient = Depends(get_client),
     ) -> dict[str, Any]:
         matches = db.snomed.lookup_by_icd10(icd10_code, limit=limit)
         return {"icd10_code": icd10_code, "count": len(matches), "results": matches}
 
     @application.get("/api/v1/loinc/codes/{loinc_num}")
     def get_loinc_code(
-        loinc_num: str, db: KnowledgeDBClient = Depends(get_client)
-    ) -> dict[str, Any]:
+        loinc_num: str, db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
         code_info = db.loinc.get_code(loinc_num)
         if code_info is None:
-            raise HTTPException(
-                status_code=404, detail=f"LOINC code {loinc_num!r} not found"
-            )
+            raise HTTPException(status_code=404, detail=f"LOINC code {loinc_num!r} not found")
         return code_info
 
     @application.get("/api/v1/loinc/panels/{loinc_num}")
     def get_loinc_panel(
-        loinc_num: str, db: KnowledgeDBClient = Depends(get_client)
-    ) -> dict[str, Any]:
+        loinc_num: str, db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
         panel = db.loinc.get_panel(loinc_num)
         if panel is None:
-            raise HTTPException(
-                status_code=404, detail=f"LOINC panel/code {loinc_num!r} not found"
-            )
+            raise HTTPException(status_code=404, detail=f"LOINC panel/code {loinc_num!r} not found")
         return panel
 
     @application.get("/api/v1/loinc/maps/snomed/{sctid}")
     def lookup_loinc_by_snomed(
-        sctid: str,
-        limit: int = Query(50, ge=1, le=200),
-        db: KnowledgeDBClient = Depends(get_client),
+            sctid: str,
+            limit: int = Query(50, ge=1, le=200),
+            db: KnowledgeDBClient = Depends(get_client),
     ) -> dict[str, Any]:
         matches = db.loinc.lookup_by_snomed(sctid, limit=limit)
         return {"snomed_id": sctid, "count": len(matches), "results": matches}

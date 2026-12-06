@@ -26,11 +26,9 @@ from knowledge_db.config import (
     RERANK_MODEL_ID,
 )
 
-_RERANK_PREFIX = (
-    '<|im_start|>system\nJudge whether the Document meets the requirements '
-    'based on the Query and the Instruct provided. Note that the answer can '
-    'only be "yes" or "no".<|im_end|>\n<|im_start|>user\n'
-)
+_RERANK_PREFIX = ('<|im_start|>system\nJudge whether the Document meets the requirements '
+                  'based on the Query and the Instruct provided. Note that the answer can '
+                  'only be "yes" or "no".<|im_end|>\n<|im_start|>user\n')
 _RERANK_SUFFIX = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
 
 
@@ -49,9 +47,8 @@ def resolve_dtype(device: torch.device) -> torch.dtype:
     return torch.float32
 
 
-def _last_token_pool(
-    last_hidden_states: torch.Tensor, attention_mask: torch.Tensor
-) -> torch.Tensor:
+def _last_token_pool(last_hidden_states: torch.Tensor,
+                     attention_mask: torch.Tensor) -> torch.Tensor:
     left_padding = bool(attention_mask[:, -1].sum() == attention_mask.shape[0])
     if left_padding:
         return last_hidden_states[:, -1]
@@ -91,11 +88,8 @@ def _iter_token_budget_batches(
     sort_by_length: bool,
 ):
     n = len(texts)
-    order = (
-        sorted(range(n), key=lambda i: len(texts[i]))
-        if sort_by_length and n > 1
-        else list(range(n))
-    )
+    order = (sorted(range(n), key=lambda i: len(texts[i])) if sort_by_length and n > 1 else list(
+        range(n)))
     pos = 0
     while pos < n:
         batch_indices: list[int] = []
@@ -104,10 +98,7 @@ def _iter_token_budget_batches(
             idx = order[pos]
             est_tok = min(max_length, max(16, (len(texts[idx]) + 1) // 2))
             next_max_tok = max(est_max_tok, est_tok)
-            if (
-                batch_indices
-                and next_max_tok * (len(batch_indices) + 1) > max_tokens_per_batch
-            ):
+            if (batch_indices and next_max_tok * (len(batch_indices) + 1) > max_tokens_per_batch):
                 break
             batch_indices.append(idx)
             est_max_tok = next_max_tok
@@ -139,23 +130,18 @@ class _DualBackendEncoder:
         self.onnx_model_id = onnx_model_id or model_id
         self.cache_dir = cache_dir
         self.device = resolve_device(device)
-        eff_backend = (
-            os.environ.get("KNOWLEDGE_DB_EMBED_BACKEND", "auto")
-            if backend == "auto"
-            else backend
-        ).lower()
+        eff_backend = (os.environ.get("KNOWLEDGE_DB_EMBED_BACKEND", "auto")
+                       if backend == "auto" else backend).lower()
         if eff_backend == "auto":
             eff_backend = "onnx" if self.device.type == "cpu" else "torch"
         if eff_backend not in {"onnx", "torch"}:
             raise ValueError(f"Unsupported embedder backend: {eff_backend}")
         self.backend = eff_backend
-        self.dtype: object = (
-            "onnx-fp32" if self.backend == "onnx" else resolve_dtype(self.device)
-        )
+        self.dtype: object = ("onnx-fp32" if self.backend == "onnx" else resolve_dtype(self.device))
         self.onnx_file = onnx_file
-        self.num_threads = (
-            num_threads if num_threads and num_threads > 0 else min(4, os.cpu_count() or 4)
-        )
+        self.num_threads = (num_threads if num_threads and num_threads > 0 else min(
+            4,
+            os.cpu_count() or 4))
         self.max_length = max_length
         self._tokenizer = None
         self._model = None
@@ -196,8 +182,7 @@ class _DualBackendEncoder:
                                 self.onnx_file,
                             ],
                             local_files_only=local_only,
-                        )
-                    )
+                        ))
                     if not (resolved / self.onnx_file).exists():
                         raise OSError(f"Missing {self.onnx_file} in {resolved}")
                     snap_dir = resolved
@@ -208,9 +193,9 @@ class _DualBackendEncoder:
 
         assert snap_dir is not None
         if self.use_fast_xlmr_for_onnx and (snap_dir / "tokenizer.json").exists():
-            self._tokenizer = XLMRobertaTokenizerFast.from_pretrained(
-                str(snap_dir), padding_side="right", local_files_only=True
-            )
+            self._tokenizer = XLMRobertaTokenizerFast.from_pretrained(str(snap_dir),
+                                                                      padding_side="right",
+                                                                      local_files_only=True)
         else:
             self._tokenizer = AutoTokenizer.from_pretrained(
                 str(snap_dir),
@@ -229,9 +214,8 @@ class _DualBackendEncoder:
         )
         self._ort_input_names = {i.name for i in self._ort_session.get_inputs()}
         out_names = [o.name for o in self._ort_session.get_outputs()]
-        self._ort_output_name = (
-            "last_hidden_state" if "last_hidden_state" in out_names else out_names[0]
-        )
+        self._ort_output_name = ("last_hidden_state"
+                                 if "last_hidden_state" in out_names else out_names[0])
 
     def _load_torch(self) -> None:
         for local_only in (True, False):
@@ -273,20 +257,16 @@ class _DualBackendEncoder:
         self.load()
         assert self._tokenizer is not None
 
-        prepared = (
-            [t if t.startswith(prefix) else f"{prefix}{t}" for t in texts]
-            if prefix
-            else list(texts)
-        )
+        prepared = ([t if t.startswith(prefix) else f"{prefix}{t}" for t in texts]
+                    if prefix else list(texts))
         eff_max_len = max_length or self.max_length
         eff_token_budget = max_tokens_per_batch or self.default_max_tokens_per_batch
         n = len(prepared)
         out: np.ndarray | None = None
 
         with self._lock:
-            for batch_indices in _iter_token_budget_batches(
-                prepared, batch_size, eff_max_len, eff_token_budget, sort_by_length
-            ):
+            for batch_indices in _iter_token_budget_batches(prepared, batch_size, eff_max_len,
+                                                            eff_token_budget, sort_by_length):
                 batch_texts = [prepared[i] for i in batch_indices]
                 if self._ort_session is not None:
                     encoded_np = self._tokenizer(
@@ -301,13 +281,8 @@ class _DualBackendEncoder:
                         for k, v in encoded_np.items()
                         if k in self._ort_input_names
                     }
-                    if (
-                        "token_type_ids" in self._ort_input_names
-                        and "token_type_ids" not in feed
-                    ):
-                        feed["token_type_ids"] = np.zeros_like(
-                            feed["input_ids"], dtype=np.int64
-                        )
+                    if ("token_type_ids" in self._ort_input_names and "token_type_ids" not in feed):
+                        feed["token_type_ids"] = np.zeros_like(feed["input_ids"], dtype=np.int64)
                     last_hidden = self._ort_session.run([self._ort_output_name], feed)[0]
                     vecs = _pool_and_normalize_numpy(
                         last_hidden,
@@ -365,9 +340,8 @@ class GteMultilingualEmbedder(_DualBackendEncoder):
         num_threads: int | None = None,
         max_length: int = 512,
     ) -> None:
-        eff_onnx_id = onnx_model_id or (
-            ONNX_EMBED_MODEL_ID if model_id == EMBED_MODEL_ID else model_id
-        )
+        eff_onnx_id = onnx_model_id or (ONNX_EMBED_MODEL_ID
+                                        if model_id == EMBED_MODEL_ID else model_id)
         super().__init__(
             model_id=model_id,
             cache_dir=cache_dir,
@@ -557,9 +531,8 @@ class Qwen3Embedder:
         n = len(texts)
         out: np.ndarray | None = None
         with self._lock:
-            for batch_indices in _iter_token_budget_batches(
-                texts, batch_size, eff_max_len, max_tokens_per_batch, sort_by_length
-            ):
+            for batch_indices in _iter_token_budget_batches(texts, batch_size, eff_max_len,
+                                                            max_tokens_per_batch, sort_by_length):
                 batch_texts = [texts[i] for i in batch_indices]
                 encoded = self._tokenizer(
                     batch_texts,
@@ -570,9 +543,7 @@ class Qwen3Embedder:
                 )
                 encoded = {k: v.to(self.device) for k, v in encoded.items()}
                 outputs = self._model(**encoded, use_cache=False)
-                pooled = _last_token_pool(
-                    outputs.last_hidden_state, encoded["attention_mask"]
-                )
+                pooled = _last_token_pool(outputs.last_hidden_state, encoded["attention_mask"])
                 normed = F.normalize(pooled.float(), p=2, dim=1)
                 vecs = normed.cpu().numpy().astype(return_dtype, copy=False)
                 if out is None:
@@ -643,12 +614,8 @@ class Qwen3Reranker:
             self._model.eval()
             self._token_false_id = self._tokenizer.convert_tokens_to_ids("no")
             self._token_true_id = self._tokenizer.convert_tokens_to_ids("yes")
-            self._prefix_tokens = self._tokenizer.encode(
-                _RERANK_PREFIX, add_special_tokens=False
-            )
-            self._suffix_tokens = self._tokenizer.encode(
-                _RERANK_SUFFIX, add_special_tokens=False
-            )
+            self._prefix_tokens = self._tokenizer.encode(_RERANK_PREFIX, add_special_tokens=False)
+            self._suffix_tokens = self._tokenizer.encode(_RERANK_SUFFIX, add_special_tokens=False)
 
     @torch.inference_mode()
     def score(
@@ -663,27 +630,22 @@ class Qwen3Reranker:
         self.load()
         assert self._tokenizer is not None and self._model is not None
 
-        body_budget = (
-            self.max_length - len(self._prefix_tokens) - len(self._suffix_tokens)
-        )
+        body_budget = (self.max_length - len(self._prefix_tokens) - len(self._suffix_tokens))
         scores: list[float] = []
         with self._lock:
             for start in range(0, len(documents), batch_size):
-                batch_docs = documents[start : start + batch_size]
+                batch_docs = documents[start:start + batch_size]
                 pairs = [
                     f"<Instruct>: {instruction}\n<Query>: {query}\n<Document>: {doc}"
                     for doc in batch_docs
                 ]
                 token_lists = [
-                    self._prefix_tokens
-                    + self._tokenizer.encode(
+                    self._prefix_tokens + self._tokenizer.encode(
                         pair,
                         truncation=True,
                         max_length=body_budget,
                         add_special_tokens=False,
-                    )
-                    + self._suffix_tokens
-                    for pair in pairs
+                    ) + self._suffix_tokens for pair in pairs
                 ]
                 padded = self._tokenizer.pad(
                     {"input_ids": token_lists},
@@ -691,9 +653,7 @@ class Qwen3Reranker:
                     return_tensors="pt",
                 )
                 padded = {k: v.to(self.device) for k, v in padded.items()}
-                hidden = self._model.model(
-                    **padded, use_cache=False
-                ).last_hidden_state[:, -1, :]
+                hidden = self._model.model(**padded, use_cache=False).last_hidden_state[:, -1, :]
                 logits = self._model.lm_head(hidden)
                 pair_logits = torch.stack(
                     [logits[:, self._token_false_id], logits[:, self._token_true_id]],

@@ -17,9 +17,7 @@ from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vector
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Build SNOMED-CT and LOINC knowledge databases."
-    )
+    parser = argparse.ArgumentParser(description="Build SNOMED-CT and LOINC knowledge databases.")
     parser.add_argument(
         "--target",
         choices=("all", "snomed", "loinc"),

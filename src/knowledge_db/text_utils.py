@@ -12,27 +12,25 @@ _ASCII_CODE_RE = re.compile(r"[A-Za-z0-9]+(?:[._/-][A-Za-z0-9]+)*")
 _ASCII_SPLIT_RE = re.compile(r"[._/-]+")
 _WHITESPACE_RE = re.compile(r"\s+")
 
-_STOP_TOKENS = frozenset(
-    {
-        "a",
-        "an",
-        "and",
-        "as",
-        "at",
-        "by",
-        "for",
-        "from",
-        "in",
-        "into",
-        "is",
-        "of",
-        "on",
-        "or",
-        "the",
-        "to",
-        "with",
-    }
-)
+_STOP_TOKENS = frozenset({
+    "a",
+    "an",
+    "and",
+    "as",
+    "at",
+    "by",
+    "for",
+    "from",
+    "in",
+    "into",
+    "is",
+    "of",
+    "on",
+    "or",
+    "the",
+    "to",
+    "with",
+})
 
 # Common Taiwan (zh-TW) -> Mainland (zh-CN) clinical/lab phrasing pairs for FTS bridging.
 # Ordered longest-first so multi-character phrases substitute before shorter substrings.
@@ -60,9 +58,8 @@ _TW_TO_CN_MEDICAL_PHRASES: tuple[tuple[str, str], ...] = (
 _GENERIC_ZH_SUFFIXES = ("檢查", "檢驗", "測定", "項目")
 # Single-character Chinese lab analytes often written attached to specimen terms (e.g., 血清鈉 -> 血清 鈉)
 _CJK_CHEM_ANALYTES = frozenset("鈉鉀鈣鐵鎂磷氯銅鋅鋰鉛汞碘鋁錳硒鉻")
-_CHEM_SUFFIX_RE = re.compile(
-    rf"([\u4e00-\u9fff]+)([" + "".join(sorted(_CJK_CHEM_ANALYTES)) + r"])(?=$|[^\u4e00-\u9fff])"
-)
+_CHEM_SUFFIX_RE = re.compile(rf"([\u4e00-\u9fff]+)([" + "".join(sorted(_CJK_CHEM_ANALYTES)) +
+                             r"])(?=$|[^\u4e00-\u9fff])")
 
 
 @functools.lru_cache(maxsize=4)
@@ -128,7 +125,7 @@ def _extract_cjk_tokens(text: str, include_unigrams_for_long: bool) -> list[str]
                 tokens.append(run)
             continue
         for i in range(len(run) - 1):
-            bg = run[i : i + 2]
+            bg = run[i:i + 2]
             if bg not in seen:
                 seen.add(bg)
                 tokens.append(bg)

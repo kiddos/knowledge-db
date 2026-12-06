@@ -44,6 +44,7 @@ class DeterministicFakeEmbedder:
 
 
 class DeterministicFakeReranker:
+
     def score(self, query: str, documents, instruction: str) -> list[float]:
         q_chars = set(query.lower())
         scores = []
@@ -63,72 +64,60 @@ def _write_snomed_fixture(base_dir: pathlib.Path) -> pathlib.Path:
         d.mkdir(parents=True, exist_ok=True)
 
     (term_dir / "sct2_Concept_Snapshot_INT_20230131.txt").write_text(
-        "\n".join(
-            [
-                "id\teffectiveTime\tactive\tmoduleId\tdefinitionStatusId",
-                "138875005\t20230131\t1\t900000000000207008\t900000000000074008",
-                "404684003\t20230131\t1\t900000000000207008\t900000000000074008",
-                "73211009\t20230131\t1\t900000000000207008\t900000000000074008",
-                "44054006\t20230131\t1\t900000000000207008\t900000000000073002",
-                "190330002\t20230131\t0\t900000000000207008\t900000000000074008",
-                "363698007\t20230131\t1\t900000000000012004\t900000000000074008",
-                "113331007\t20230131\t1\t900000000000207008\t900000000000074008",
-            ]
-        )
-        + "\n",
+        "\n".join([
+            "id\teffectiveTime\tactive\tmoduleId\tdefinitionStatusId",
+            "138875005\t20230131\t1\t900000000000207008\t900000000000074008",
+            "404684003\t20230131\t1\t900000000000207008\t900000000000074008",
+            "73211009\t20230131\t1\t900000000000207008\t900000000000074008",
+            "44054006\t20230131\t1\t900000000000207008\t900000000000073002",
+            "190330002\t20230131\t0\t900000000000207008\t900000000000074008",
+            "363698007\t20230131\t1\t900000000000012004\t900000000000074008",
+            "113331007\t20230131\t1\t900000000000207008\t900000000000074008",
+        ]) + "\n",
         encoding="utf-8",
     )
 
     (term_dir / "sct2_Description_Snapshot-en_INT_20230131.txt").write_text(
-        "\n".join(
-            [
-                "id\teffectiveTime\tactive\tmoduleId\tconceptId\tlanguageCode\ttypeId\tterm\tcaseSignificanceId",
-                "1\t20230131\t1\t900000000000207008\t138875005\ten\t900000000000003001\tSNOMED CT Concept (SNOMED RT+CTV3)\t900000000000448009",
-                "2\t20230131\t1\t900000000000207008\t404684003\ten\t900000000000003001\tClinical finding (finding)\t900000000000448009",
-                "3\t20230131\t1\t900000000000207008\t404684003\ten\t900000000000013009\tClinical finding\t900000000000448009",
-                "4\t20230131\t1\t900000000000207008\t73211009\ten\t900000000000003001\tDiabetes mellitus (disorder)\t900000000000448009",
-                "5\t20230131\t1\t900000000000207008\t73211009\ten\t900000000000013009\tDiabetes mellitus\t900000000000448009",
-                "6\t20230131\t1\t900000000000207008\t44054006\ten\t900000000000003001\tDiabetes mellitus type 2 (disorder)\t900000000000448009",
-                "7\t20230131\t1\t900000000000207008\t44054006\ten\t900000000000013009\tType 2 diabetes mellitus\t900000000000448009",
-                "8\t20230131\t1\t900000000000207008\t44054006\ten\t900000000000013009\tNon-insulin dependent diabetes\t900000000000448009",
-                # Retired concept keeping active=1 description (RF2 caveat!)
-                "9\t20230131\t1\t900000000000207008\t190330002\ten\t900000000000003001\tLegacy non-insulin diabetes (disorder)\t900000000000448009",
-                "10\t20230131\t1\t900000000000012004\t363698007\ten\t900000000000003001\tFinding site (attribute)\t900000000000448009",
-                "11\t20230131\t1\t900000000000012004\t363698007\ten\t900000000000013009\tFinding site\t900000000000448009",
-                "12\t20230131\t1\t900000000000207008\t113331007\ten\t900000000000003001\tStructure of endocrine system (body structure)\t900000000000448009",
-                "13\t20230131\t1\t900000000000207008\t113331007\ten\t900000000000013009\tEndocrine system structure\t900000000000448009",
-            ]
-        )
-        + "\n",
+        "\n".join([
+            "id\teffectiveTime\tactive\tmoduleId\tconceptId\tlanguageCode\ttypeId\tterm\tcaseSignificanceId",
+            "1\t20230131\t1\t900000000000207008\t138875005\ten\t900000000000003001\tSNOMED CT Concept (SNOMED RT+CTV3)\t900000000000448009",
+            "2\t20230131\t1\t900000000000207008\t404684003\ten\t900000000000003001\tClinical finding (finding)\t900000000000448009",
+            "3\t20230131\t1\t900000000000207008\t404684003\ten\t900000000000013009\tClinical finding\t900000000000448009",
+            "4\t20230131\t1\t900000000000207008\t73211009\ten\t900000000000003001\tDiabetes mellitus (disorder)\t900000000000448009",
+            "5\t20230131\t1\t900000000000207008\t73211009\ten\t900000000000013009\tDiabetes mellitus\t900000000000448009",
+            "6\t20230131\t1\t900000000000207008\t44054006\ten\t900000000000003001\tDiabetes mellitus type 2 (disorder)\t900000000000448009",
+            "7\t20230131\t1\t900000000000207008\t44054006\ten\t900000000000013009\tType 2 diabetes mellitus\t900000000000448009",
+            "8\t20230131\t1\t900000000000207008\t44054006\ten\t900000000000013009\tNon-insulin dependent diabetes\t900000000000448009",
+            # Retired concept keeping active=1 description (RF2 caveat!)
+            "9\t20230131\t1\t900000000000207008\t190330002\ten\t900000000000003001\tLegacy non-insulin diabetes (disorder)\t900000000000448009",
+            "10\t20230131\t1\t900000000000012004\t363698007\ten\t900000000000003001\tFinding site (attribute)\t900000000000448009",
+            "11\t20230131\t1\t900000000000012004\t363698007\ten\t900000000000013009\tFinding site\t900000000000448009",
+            "12\t20230131\t1\t900000000000207008\t113331007\ten\t900000000000003001\tStructure of endocrine system (body structure)\t900000000000448009",
+            "13\t20230131\t1\t900000000000207008\t113331007\ten\t900000000000013009\tEndocrine system structure\t900000000000448009",
+        ]) + "\n",
         encoding="utf-8",
     )
 
     (lang_dir / "der2_cRefset_LanguageSnapshot-en_INT_20230131.txt").write_text(
-        "\n".join(
-            [
-                "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\tacceptabilityId",
-                "l1\t20230131\t1\t900000000000207008\t900000000000509007\t3\t900000000000548007",
-                "l2\t20230131\t1\t900000000000207008\t900000000000509007\t5\t900000000000548007",
-                "l3\t20230131\t1\t900000000000207008\t900000000000509007\t7\t900000000000548007",
-                "l4\t20230131\t1\t900000000000207008\t900000000000509007\t11\t900000000000548007",
-                "l5\t20230131\t1\t900000000000207008\t900000000000509007\t13\t900000000000548007",
-            ]
-        )
-        + "\n",
+        "\n".join([
+            "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\tacceptabilityId",
+            "l1\t20230131\t1\t900000000000207008\t900000000000509007\t3\t900000000000548007",
+            "l2\t20230131\t1\t900000000000207008\t900000000000509007\t5\t900000000000548007",
+            "l3\t20230131\t1\t900000000000207008\t900000000000509007\t7\t900000000000548007",
+            "l4\t20230131\t1\t900000000000207008\t900000000000509007\t11\t900000000000548007",
+            "l5\t20230131\t1\t900000000000207008\t900000000000509007\t13\t900000000000548007",
+        ]) + "\n",
         encoding="utf-8",
     )
 
     (term_dir / "sct2_Relationship_Snapshot_INT_20230131.txt").write_text(
-        "\n".join(
-            [
-                "id\teffectiveTime\tactive\tmoduleId\tsourceId\tdestinationId\trelationshipGroup\ttypeId\tcharacteristicTypeId\tmodifierId",
-                "r1\t20230131\t1\t900000000000207008\t404684003\t138875005\t0\t116680003\t900000000000011006\t900000000000451002",
-                "r2\t20230131\t1\t900000000000207008\t73211009\t404684003\t0\t116680003\t900000000000011006\t900000000000451002",
-                "r3\t20230131\t1\t900000000000207008\t44054006\t73211009\t0\t116680003\t900000000000011006\t900000000000451002",
-                "r4\t20230131\t1\t900000000000207008\t44054006\t113331007\t1\t363698007\t900000000000011006\t900000000000451002",
-            ]
-        )
-        + "\n",
+        "\n".join([
+            "id\teffectiveTime\tactive\tmoduleId\tsourceId\tdestinationId\trelationshipGroup\ttypeId\tcharacteristicTypeId\tmodifierId",
+            "r1\t20230131\t1\t900000000000207008\t404684003\t138875005\t0\t116680003\t900000000000011006\t900000000000451002",
+            "r2\t20230131\t1\t900000000000207008\t73211009\t404684003\t0\t116680003\t900000000000011006\t900000000000451002",
+            "r3\t20230131\t1\t900000000000207008\t44054006\t73211009\t0\t116680003\t900000000000011006\t900000000000451002",
+            "r4\t20230131\t1\t900000000000207008\t44054006\t113331007\t1\t363698007\t900000000000011006\t900000000000451002",
+        ]) + "\n",
         encoding="utf-8",
     )
 
@@ -141,13 +130,10 @@ def _write_snomed_fixture(base_dir: pathlib.Path) -> pathlib.Path:
         encoding="utf-8",
     )
     (map_dir / "der2_iisssccRefset_ExtendedMapSnapshot_INT_20230131.txt").write_text(
-        "\n".join(
-            [
-                "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\tmapGroup\tmapPriority\tmapRule\tmapAdvice\tmapTarget\tcorrelationId\tmapCategoryId",
-                "m1\t20230131\t1\t449080006\t447562003\t44054006\t1\t1\tTRUE\tALWAYS E11.9\tE11.9\t447561005\t447637006",
-            ]
-        )
-        + "\n",
+        "\n".join([
+            "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\tmapGroup\tmapPriority\tmapRule\tmapAdvice\tmapTarget\tcorrelationId\tmapCategoryId",
+            "m1\t20230131\t1\t449080006\t447562003\t44054006\t1\t1\tTRUE\tALWAYS E11.9\tE11.9\t447561005\t447637006",
+        ]) + "\n",
         encoding="utf-8",
     )
     (map_dir / "der2_sRefset_SimpleMapSnapshot_INT_20230131.txt").write_text(
@@ -155,23 +141,17 @@ def _write_snomed_fixture(base_dir: pathlib.Path) -> pathlib.Path:
         encoding="utf-8",
     )
     (content_dir / "der2_cRefset_AttributeValueSnapshot_INT_20230131.txt").write_text(
-        "\n".join(
-            [
-                "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\tvalueId",
-                "av1\t20230131\t1\t900000000000207008\t900000000000489007\t190330002\t900000000000495008",
-            ]
-        )
-        + "\n",
+        "\n".join([
+            "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\tvalueId",
+            "av1\t20230131\t1\t900000000000207008\t900000000000489007\t190330002\t900000000000495008",
+        ]) + "\n",
         encoding="utf-8",
     )
     (content_dir / "der2_cRefset_AssociationSnapshot_INT_20230131.txt").write_text(
-        "\n".join(
-            [
-                "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\ttargetComponentId",
-                "as1\t20230131\t1\t900000000000207008\t900000000000526001\t190330002\t44054006",
-            ]
-        )
-        + "\n",
+        "\n".join([
+            "id\teffectiveTime\tactive\tmoduleId\trefsetId\treferencedComponentId\ttargetComponentId",
+            "as1\t20230131\t1\t900000000000207008\t900000000000526001\t190330002\t44054006",
+        ]) + "\n",
         encoding="utf-8",
     )
     return base_dir
@@ -180,17 +160,17 @@ def _write_snomed_fixture(base_dir: pathlib.Path) -> pathlib.Path:
 def _write_loinc_fixture(base_dir: pathlib.Path) -> pathlib.Path:
     (base_dir / "LoincTable").mkdir(parents=True, exist_ok=True)
     for sub in (
-        "PartFile",
-        "AnswerFile",
-        "PanelsAndForms",
-        "GroupFile",
-        "ComponentHierarchyBySystem",
-        "ConsumerName",
-        "DocumentOntology",
-        "LoincRsnaRadiologyPlaybook",
-        "LoincIeeeMedicalDeviceCodeMappingTable",
-        "LoincUniversalLabOrdersValueSet",
-        "LinguisticVariants",
+            "PartFile",
+            "AnswerFile",
+            "PanelsAndForms",
+            "GroupFile",
+            "ComponentHierarchyBySystem",
+            "ConsumerName",
+            "DocumentOntology",
+            "LoincRsnaRadiologyPlaybook",
+            "LoincIeeeMedicalDeviceCodeMappingTable",
+            "LoincUniversalLabOrdersValueSet",
+            "LinguisticVariants",
     ):
         (base_dir / "AccessoryFiles" / sub).mkdir(parents=True, exist_ok=True)
 
@@ -204,16 +184,13 @@ def _write_loinc_fixture(base_dir: pathlib.Path) -> pathlib.Path:
         "PanelType,AskAtOrderEntry,AssociatedObservations,VersionFirstReleased,ValidHL7AttachmentRequest,DisplayName"
     )
     (base_dir / "LoincTable" / "Loinc.csv").write_text(
-        "\n".join(
-            [
-                loinc_header,
-                '"4548-4","Hemoglobin A1c/Hemoglobin.total","MFr","Pt","Bld","Qn","","CHEM","2.83","ADD","","ACTIVE","","1","","","","","Y","HbA1c; Glycated hemoglobin","Hgb A1c MFr Bld","Both","","","%","Hemoglobin A1c/Hemoglobin.total in Blood","%","","","","1","1","","","","","","1.0","","Hemoglobin A1c (Blood)"',
-                '"58410-2","CBC panel - Blood","Panel","Pt","Bld","-","Automated count","HEM/BC","2.83","ADD","","ACTIVE","","1","","","","","N","Complete blood count","CBC panel - Bld Auto","Order","","","","CBC panel - Blood by Automated count","","","","1","1","","","Panel","","","2.40","","CBC panel"',
-                '"718-7","Hemoglobin","MCnc","Pt","Bld","Qn","","HEM/BC","2.83","ADD","","ACTIVE","","1","","","","","Y","Hgb","Hgb Bld-mCnc","Both","","","g/dL","Hemoglobin [Mass/volume] in Blood","g/dL","","","","1","1","","","","","","1.0","","Hemoglobin (Blood)"',
-                '"33914-3","Glomerular filtration rate","ArVRat","Pt","Ser/Plas","Qn","MDRD","CHEM","2.83","ADD","","DISCOURAGED","","1","","","","","Y","eGFR","GFR SerPl MDRD","Observation","","","","Glomerular filtration rate by MDRD","mL/min/1.73m2","","","","0","0","","","","","","2.17","","eGFR MDRD"',
-            ]
-        )
-        + "\n",
+        "\n".join([
+            loinc_header,
+            '"4548-4","Hemoglobin A1c/Hemoglobin.total","MFr","Pt","Bld","Qn","","CHEM","2.83","ADD","","ACTIVE","","1","","","","","Y","HbA1c; Glycated hemoglobin","Hgb A1c MFr Bld","Both","","","%","Hemoglobin A1c/Hemoglobin.total in Blood","%","","","","1","1","","","","","","1.0","","Hemoglobin A1c (Blood)"',
+            '"58410-2","CBC panel - Blood","Panel","Pt","Bld","-","Automated count","HEM/BC","2.83","ADD","","ACTIVE","","1","","","","","N","Complete blood count","CBC panel - Bld Auto","Order","","","","CBC panel - Blood by Automated count","","","","1","1","","","Panel","","","2.40","","CBC panel"',
+            '"718-7","Hemoglobin","MCnc","Pt","Bld","Qn","","HEM/BC","2.83","ADD","","ACTIVE","","1","","","","","Y","Hgb","Hgb Bld-mCnc","Both","","","g/dL","Hemoglobin [Mass/volume] in Blood","g/dL","","","","1","1","","","","","","1.0","","Hemoglobin (Blood)"',
+            '"33914-3","Glomerular filtration rate","ArVRat","Pt","Ser/Plas","Qn","MDRD","CHEM","2.83","ADD","","DISCOURAGED","","1","","","","","Y","eGFR","GFR SerPl MDRD","Observation","","","","Glomerular filtration rate by MDRD","mL/min/1.73m2","","","","0","0","","","","","","2.17","","eGFR MDRD"',
+        ]) + "\n",
         encoding="utf-8",
     )
     (base_dir / "LoincTable" / "MapTo.csv").write_text(
@@ -221,8 +198,7 @@ def _write_loinc_fixture(base_dir: pathlib.Path) -> pathlib.Path:
         encoding="utf-8",
     )
     (base_dir / "LoincTable" / "SourceOrganization.csv").write_text(
-        '"COPYRIGHT_ID","NAME","COPYRIGHT","TERMS_OF_USE","URL"\n', encoding="utf-8"
-    )
+        '"COPYRIGHT_ID","NAME","COPYRIGHT","TERMS_OF_USE","URL"\n', encoding="utf-8")
     (base_dir / "AccessoryFiles" / "ConsumerName" / "ConsumerName.csv").write_text(
         '"LoincNumber","ConsumerName"\n"4548-4","Hemoglobin A1c test"\n',
         encoding="utf-8",
@@ -243,11 +219,7 @@ def _write_loinc_fixture(base_dir: pathlib.Path) -> pathlib.Path:
         '"ParentId","ParentLoinc","ParentName","ID","SEQUENCE","Loinc","LoincName","DisplayNameForForm","ObservationRequiredInPanel","ObservationIdInForm","SkipLogicHelpText","DefaultValue","EntryType","DataTypeInForm","DataTypeSource","AnswerSequenceOverride","ConditionForInclusion","AllowableAlternative","ObservationCategory","Context","ConsistencyChecks","RelevanceEquation","CodingInstructions","QuestionCardinality","AnswerCardinality","AnswerListIdOverride","AnswerListTypeOverride","EXTERNAL_COPYRIGHT_NOTICE","AdditionalCopyright"\n"1","58410-2","CBC panel - Blood","1","0","58410-2","CBC panel - Blood","","R","","","","","","","","","","","","","","","","","","","",""\n"1","58410-2","CBC panel - Blood","2","1","718-7","Hemoglobin [Mass/volume] in Blood","Hemoglobin","R","","","","","","","","","","","","","","","","","","","",""\n',
         encoding="utf-8",
     )
-    (
-        base_dir
-        / "AccessoryFiles"
-        / "ComponentHierarchyBySystem"
-        / "ComponentHierarchyBySystem.csv"
+    (base_dir / "AccessoryFiles" / "ComponentHierarchyBySystem" / "ComponentHierarchyBySystem.csv"
     ).write_text(
         '"PATH_TO_ROOT","SEQUENCE","IMMEDIATE_PARENT","CODE","CODE_TEXT"\n"LP432695-7","1","","LP16413-4","Hemoglobin A1c"\n"LP432695-7.LP16413-4","1","LP16413-4","4548-4","Hemoglobin A1c/Hemoglobin.total in Blood"\n',
         encoding="utf-8",
@@ -261,8 +233,7 @@ def _write_loinc_fixture(base_dir: pathlib.Path) -> pathlib.Path:
         encoding="utf-8",
     )
     (base_dir / "AccessoryFiles" / "GroupFile" / "ParentGroup.csv").write_text(
-        '"ParentGroupId","ParentGroup","Status"\n', encoding="utf-8"
-    )
+        '"ParentGroupId","ParentGroup","Status"\n', encoding="utf-8")
     (base_dir / "AccessoryFiles" / "GroupFile" / "Group.csv").write_text(
         '"ParentGroupId","GroupId","Group","Archetype","Status","VersionFirstReleased"\n',
         encoding="utf-8",
@@ -275,30 +246,18 @@ def _write_loinc_fixture(base_dir: pathlib.Path) -> pathlib.Path:
         '"LoincNumber","PartNumber","PartTypeName","PartSequenceOrder","PartName"\n',
         encoding="utf-8",
     )
-    (
-        base_dir
-        / "AccessoryFiles"
-        / "LoincRsnaRadiologyPlaybook"
-        / "LoincRsnaRadiologyPlaybook.csv"
+    (base_dir / "AccessoryFiles" / "LoincRsnaRadiologyPlaybook" / "LoincRsnaRadiologyPlaybook.csv"
     ).write_text(
         '"LoincNumber","LongCommonName","PartNumber","PartTypeName","PartName","PartSequenceOrder","RID","PreferredName","RPID","LongName"\n',
         encoding="utf-8",
     )
-    (
-        base_dir
-        / "AccessoryFiles"
-        / "LoincIeeeMedicalDeviceCodeMappingTable"
-        / "LoincIeeeMedicalDeviceCodeMappingTable.csv"
-    ).write_text('"LOINC_NUM","IEEE_CF_CODE10","IEEE_REFID"\n', encoding="utf-8")
-    (
-        base_dir
-        / "AccessoryFiles"
-        / "LoincUniversalLabOrdersValueSet"
-        / "LoincUniversalLabOrdersValueSet.csv"
-    ).write_text('"LOINC_NUM","LONG_COMMON_NAME","ORDER_OBS"\n', encoding="utf-8")
-    (
-        base_dir / "AccessoryFiles" / "LinguisticVariants" / "zhCN5LinguisticVariant.csv"
-    ).write_text(
+    (base_dir / "AccessoryFiles" / "LoincIeeeMedicalDeviceCodeMappingTable" /
+     "LoincIeeeMedicalDeviceCodeMappingTable.csv").write_text(
+         '"LOINC_NUM","IEEE_CF_CODE10","IEEE_REFID"\n', encoding="utf-8")
+    (base_dir / "AccessoryFiles" / "LoincUniversalLabOrdersValueSet" /
+     "LoincUniversalLabOrdersValueSet.csv").write_text(
+         '"LOINC_NUM","LONG_COMMON_NAME","ORDER_OBS"\n', encoding="utf-8")
+    (base_dir / "AccessoryFiles" / "LinguisticVariants" / "zhCN5LinguisticVariant.csv").write_text(
         '"LOINC_NUM","COMPONENT","PROPERTY","TIME_ASPCT","SYSTEM","SCALE_TYP","METHOD_TYP","CLASS","SHORTNAME","LONG_COMMON_NAME","RELATEDNAMES2","LinguisticVariantDisplayName","ConsumerName"\n"4548-4","糖化血红蛋白/总血红蛋白","质量分数","时间点","全血","定量型","","化学","","","糖化血红蛋白; 糖化血色素","",""\n',
         encoding="utf-8",
     )
@@ -375,14 +334,14 @@ def test_snomed_query_filters_and_graph(built_test_client: KnowledgeDBClient) ->
     assert retired["associations"][0]["target_id"] == "44054006"
 
     # Hierarchy & ICD-10 lookup & filtered queries
-    filtered_disorder = built_test_client.query_snomed(
-        "diabetes", k=5, semantic_tag="disorder", top_hierarchy="Clinical finding", has_icd10=True
-    )
+    filtered_disorder = built_test_client.query_snomed("diabetes",
+                                                       k=5,
+                                                       semantic_tag="disorder",
+                                                       top_hierarchy="Clinical finding",
+                                                       has_icd10=True)
     assert [r["code"] for r in filtered_disorder] == ["44054006"]
 
-    filtered_empty = built_test_client.query_snomed(
-        "diabetes", k=5, semantic_tag="procedure"
-    )
+    filtered_empty = built_test_client.query_snomed("diabetes", k=5, semantic_tag="procedure")
     assert filtered_empty == []
 
     hier = built_test_client.snomed.get_hierarchy("44054006", direction="ancestors")
@@ -406,9 +365,7 @@ def test_loinc_query_zh_tw_status_and_panels(built_test_client: KnowledgeDBClien
     assert all(r["code"] != "33914-3" for r in disc_default)
 
     # Opting into DISCOURAGED finds 33914-3
-    disc_optin = built_test_client.query_loinc(
-        "MDRD", k=4, statuses=["ACTIVE", "DISCOURAGED"]
-    )
+    disc_optin = built_test_client.query_loinc("MDRD", k=4, statuses=["ACTIVE", "DISCOURAGED"])
     assert any(r["code"] == "33914-3" for r in disc_optin)
 
     # Panel & cross-terminology SNOMED link & LOINC filters
@@ -444,9 +401,7 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert r1.json()["reranked"] is False
         assert r1.json()["results"][0]["code"] == "44054006"
 
-        r_rerank = tc.post(
-            "/snomed/query", json={"text": "diabetes", "k": 2, "rerank": True}
-        )
+        r_rerank = tc.post("/snomed/query", json={"text": "diabetes", "k": 2, "rerank": True})
         assert r_rerank.status_code == 200
         assert r_rerank.json()["reranked"] is True
         assert r_rerank.json()["results"][0]["scores"]["rerank"] is not None
@@ -481,22 +436,18 @@ def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
     from benchmark_cpu import run_cpu_benchmark
 
     cases = {
-        "snomed": [
-            {
-                "id": "sct_dm2",
-                "lang": "en",
-                "query": "Type 2 diabetes mellitus",
-                "expected_any": ["44054006"],
-            }
-        ],
-        "loinc": [
-            {
-                "id": "loinc_hba1c",
-                "lang": "zh-TW",
-                "query": "糖化血紅蛋白",
-                "expected_any": ["4548-4"],
-            }
-        ],
+        "snomed": [{
+            "id": "sct_dm2",
+            "lang": "en",
+            "query": "Type 2 diabetes mellitus",
+            "expected_any": ["44054006"],
+        }],
+        "loinc": [{
+            "id": "loinc_hba1c",
+            "lang": "zh-TW",
+            "query": "糖化血紅蛋白",
+            "expected_any": ["4548-4"],
+        }],
     }
     report = run_cpu_benchmark(
         built_test_client,
@@ -555,4 +506,3 @@ def test_embedder_factory_and_configs() -> None:
 
     qwen_emb = create_embedder(model_id="Qwen/Qwen3-Embedding-0.6B", device="cpu")
     assert isinstance(qwen_emb, Qwen3Embedder)
-

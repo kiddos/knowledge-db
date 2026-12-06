@@ -25,15 +25,13 @@ def search_terms(
             continue
         if loinc_class and row["CLASS"] != loinc_class:
             continue
-        haystack = " ".join(
-            (
-                row["LOINC_NUM"],
-                row["LONG_COMMON_NAME"],
-                row["SHORTNAME"],
-                row["COMPONENT"],
-                row["RELATEDNAMES2"],
-            )
-        ).lower()
+        haystack = " ".join((
+            row["LOINC_NUM"],
+            row["LONG_COMMON_NAME"],
+            row["SHORTNAME"],
+            row["COMPONENT"],
+            row["RELATEDNAMES2"],
+        )).lower()
         if needle in haystack:
             matches.append(row)
             if len(matches) >= limit:
@@ -54,8 +52,7 @@ def inspect_codes(data_dir: pathlib.Path, codes: set[str], lang: str | None) -> 
             "groups": [],
             "hierarchy_paths": [],
             "translation": None,
-        }
-        for c in codes
+        } for c in codes
     }
 
     for row in iter_csv_rows(data_dir / "LoincTable" / "Loinc.csv"):
@@ -71,7 +68,8 @@ def inspect_codes(data_dir: pathlib.Path, codes: set[str], lang: str | None) -> 
             results[row["LoincNumber"]]["consumer_name"] = row["ConsumerName"]
 
     part_numbers_by_code: dict[str, set[str]] = {c: set() for c in codes}
-    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "PartFile" / "LoincPartLink_Primary.csv"):
+    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "PartFile" /
+                             "LoincPartLink_Primary.csv"):
         num = row["LoincNumber"]
         if num in codes:
             results[num]["primary_parts"].append(row)
@@ -80,14 +78,16 @@ def inspect_codes(data_dir: pathlib.Path, codes: set[str], lang: str | None) -> 
     wanted_parts = {p for ps in part_numbers_by_code.values() for p in ps}
     if wanted_parts:
         part_maps: dict[str, list[dict[str, str]]] = {p: [] for p in wanted_parts}
-        for row in iter_csv_rows(data_dir / "AccessoryFiles" / "PartFile" / "PartRelatedCodeMapping.csv"):
+        for row in iter_csv_rows(data_dir / "AccessoryFiles" / "PartFile" /
+                                 "PartRelatedCodeMapping.csv"):
             if row["PartNumber"] in part_maps:
                 part_maps[row["PartNumber"]].append(row)
         for code, part_set in part_numbers_by_code.items():
             for part_num in sorted(part_set):
                 results[code]["part_external_mappings"].extend(part_maps[part_num])
 
-    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "AnswerFile" / "LoincAnswerListLink.csv"):
+    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "AnswerFile" /
+                             "LoincAnswerListLink.csv"):
         if row["LoincNumber"] in codes:
             results[row["LoincNumber"]]["answer_lists"].append(row)
 
@@ -102,9 +102,8 @@ def inspect_codes(data_dir: pathlib.Path, codes: set[str], lang: str | None) -> 
         if row["LoincNumber"] in codes:
             results[row["LoincNumber"]]["groups"].append(row)
 
-    for row in iter_csv_rows(
-        data_dir / "AccessoryFiles" / "ComponentHierarchyBySystem" / "ComponentHierarchyBySystem.csv"
-    ):
+    for row in iter_csv_rows(data_dir / "AccessoryFiles" / "ComponentHierarchyBySystem" /
+                             "ComponentHierarchyBySystem.csv"):
         if row["CODE"] in codes:
             results[row["CODE"]]["hierarchy_paths"].append(row)
 
@@ -129,15 +128,19 @@ def print_code_report(code: str, info: dict) -> None:
 
     print(f"  Long Common Name : {core['LONG_COMMON_NAME']}")
     print(f"  Short Name       : {core['SHORTNAME']}")
-    print(f"  Status / Version : {core['STATUS']} (first {core['VersionFirstReleased']}, last {core['VersionLastChanged']})")
-    print(f"  Class / Type     : {core['CLASS']} (CLASSTYPE={core['CLASSTYPE']}, ORDER_OBS={core['ORDER_OBS']})")
     print(
-        "  6-Part FSN       : "
-        f"{core['COMPONENT']} : {core['PROPERTY']} : {core['TIME_ASPCT']} : "
-        f"{core['SYSTEM']} : {core['SCALE_TYP']} : {core['METHOD_TYP']}"
+        f"  Status / Version : {core['STATUS']} (first {core['VersionFirstReleased']}, last {core['VersionLastChanged']})"
     )
+    print(
+        f"  Class / Type     : {core['CLASS']} (CLASSTYPE={core['CLASSTYPE']}, ORDER_OBS={core['ORDER_OBS']})"
+    )
+    print("  6-Part FSN       : "
+          f"{core['COMPONENT']} : {core['PROPERTY']} : {core['TIME_ASPCT']} : "
+          f"{core['SYSTEM']} : {core['SCALE_TYP']} : {core['METHOD_TYP']}")
     if core["EXAMPLE_UCUM_UNITS"] or core["EXAMPLE_UNITS"]:
-        print(f"  Example Units    : UCUM={core['EXAMPLE_UCUM_UNITS'] or '-'} | Display={core['EXAMPLE_UNITS'] or '-'}")
+        print(
+            f"  Example Units    : UCUM={core['EXAMPLE_UCUM_UNITS'] or '-'} | Display={core['EXAMPLE_UNITS'] or '-'}"
+        )
     if info["consumer_name"]:
         print(f"  Consumer Name    : {info['consumer_name']}")
     if core["DefinitionDescription"]:
@@ -150,21 +153,23 @@ def print_code_report(code: str, info: dict) -> None:
     if info["primary_parts"]:
         print("  Primary Parts    :")
         for p in info["primary_parts"]:
-            print(f"    - [{p['LinkTypeName']}] {p['PartTypeName']}: {p['PartNumber']} ({p['PartName']})")
+            print(
+                f"    - [{p['LinkTypeName']}] {p['PartTypeName']}: {p['PartNumber']} ({p['PartName']})"
+            )
 
     if info["part_external_mappings"]:
         print("  Part Ext Mappings:")
         for m in info["part_external_mappings"]:
-            print(
-                f"    - {m['PartNumber']} ({m['PartName']}) -> {m['ExtCodeSystem']} "
-                f"{m['ExtCodeId']} ({m['ExtCodeDisplayName']}) [{m['Equivalence']}]"
-            )
+            print(f"    - {m['PartNumber']} ({m['PartName']}) -> {m['ExtCodeSystem']} "
+                  f"{m['ExtCodeId']} ({m['ExtCodeDisplayName']}) [{m['Equivalence']}]")
 
     if info["answer_lists"]:
         print("  Answer Lists     :")
         for a in info["answer_lists"]:
             ctx = f" [context panel: {a['ApplicableContext']}]" if a["ApplicableContext"] else ""
-            print(f"    - {a['AnswerListId']} ({a['AnswerListName']}) [{a['AnswerListLinkType']}]{ctx}")
+            print(
+                f"    - {a['AnswerListId']} ({a['AnswerListName']}) [{a['AnswerListLinkType']}]{ctx}"
+            )
 
     if info["groups"]:
         print(f"  Groups ({len(info['groups'])})      :")
@@ -195,17 +200,17 @@ def print_code_report(code: str, info: dict) -> None:
         tr = info["translation"]
         print("  Translation      :")
         for field in (
-            "COMPONENT",
-            "PROPERTY",
-            "TIME_ASPCT",
-            "SYSTEM",
-            "SCALE_TYP",
-            "METHOD_TYP",
-            "CLASS",
-            "SHORTNAME",
-            "LONG_COMMON_NAME",
-            "LinguisticVariantDisplayName",
-            "ConsumerName",
+                "COMPONENT",
+                "PROPERTY",
+                "TIME_ASPCT",
+                "SYSTEM",
+                "SCALE_TYP",
+                "METHOD_TYP",
+                "CLASS",
+                "SHORTNAME",
+                "LONG_COMMON_NAME",
+                "LinguisticVariantDisplayName",
+                "ConsumerName",
         ):
             val = tr.get(field, "").strip()
             if val:
@@ -214,11 +219,17 @@ def print_code_report(code: str, info: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Search or inspect LOINC 2.83 codes.")
-    parser.add_argument("--data-dir", type=pathlib.Path, default=DATA_DIR, help="Path to LOINC/data")
+    parser.add_argument("--data-dir",
+                        type=pathlib.Path,
+                        default=DATA_DIR,
+                        help="Path to LOINC/data")
     parser.add_argument("--code", action="append", help="Exact LOINC_NUM to inspect (repeatable)")
-    parser.add_argument("--search", help="Case-insensitive substring search in names/component/relatednames")
+    parser.add_argument("--search",
+                        help="Case-insensitive substring search in names/component/relatednames")
     parser.add_argument("--status", help="Filter search by STATUS (e.g. ACTIVE, DEPRECATED)")
-    parser.add_argument("--class", dest="loinc_class", help="Filter search by exact CLASS (e.g. CHEM)")
+    parser.add_argument("--class",
+                        dest="loinc_class",
+                        help="Filter search by exact CLASS (e.g. CHEM)")
     parser.add_argument("--limit", type=int, default=20, help="Max search results (default: 20)")
     parser.add_argument("--lang", help="Linguistic variant code prefix, e.g. zhCN5, frFR18, deDE15")
     args = parser.parse_args()
@@ -230,10 +241,8 @@ def main() -> None:
         hits = search_terms(args.data_dir, args.search, args.status, args.loinc_class, args.limit)
         print(f"Found {len(hits)} matching LOINC term(s) (limit={args.limit}):")
         for row in hits:
-            print(
-                f"  {row['LOINC_NUM']:10s} [{row['STATUS']:10s}] {row['CLASS']:16s} "
-                f"{row['LONG_COMMON_NAME']}"
-            )
+            print(f"  {row['LOINC_NUM']:10s} [{row['STATUS']:10s}] {row['CLASS']:16s} "
+                  f"{row['LONG_COMMON_NAME']}")
         if not args.code:
             return
 

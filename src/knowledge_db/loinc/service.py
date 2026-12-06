@@ -55,9 +55,7 @@ class LoincService:
         conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
         if conn is None:
             if not self.sqlite_path.exists():
-                raise FileNotFoundError(
-                    f"LOINC SQLite database not found: {self.sqlite_path}"
-                )
+                raise FileNotFoundError(f"LOINC SQLite database not found: {self.sqlite_path}")
             conn = sqlite3.connect(
                 f"file:{self.sqlite_path}?mode=ro",
                 uri=True,
@@ -74,9 +72,7 @@ class LoincService:
             if self._idx_to_code is not None:
                 return
             conn = self._conn()
-            rows = conn.execute(
-                "SELECT vec_idx, loinc_num, status FROM loinc_summary"
-            ).fetchall()
+            rows = conn.execute("SELECT vec_idx, loinc_num, status FROM loinc_summary").fetchall()
             self._idx_to_code = {int(r[0]): str(r[1]) for r in rows}
             active_list = [int(r[0]) for r in rows if r[2] == "ACTIVE"]
             self._active_indices = np.asarray(active_list, dtype=np.int64)
@@ -85,14 +81,11 @@ class LoincService:
             code_to_idx = {str(r[1]): int(r[0]) for r in rows}
             univ_codes = {
                 str(r[0])
-                for r in conn.execute(
-                    "SELECT LOINC_NUM FROM universal_lab_orders"
-                ).fetchall()
+                for r in conn.execute("SELECT LOINC_NUM FROM universal_lab_orders").fetchall()
             }
             priors: dict[int, float] = {}
             for r in conn.execute(
-                "SELECT LOINC_NUM, COMMON_TEST_RANK, COMMON_ORDER_RANK FROM loinc"
-            ).fetchall():
+                    "SELECT LOINC_NUM, COMMON_TEST_RANK, COMMON_ORDER_RANK FROM loinc").fetchall():
                 code = str(r[0])
                 vec_idx = code_to_idx.get(code)
                 if vec_idx is None:
@@ -101,9 +94,7 @@ class LoincService:
                 for raw_rank in (r[1], r[2]):
                     if raw_rank and str(raw_rank).isdigit() and int(raw_rank) > 0:
                         ranks.append(int(raw_rank))
-                prior = (
-                    1.0 / (1.0 + math.log1p(min(ranks))) if ranks else 0.0
-                )
+                prior = (1.0 / (1.0 + math.log1p(min(ranks))) if ranks else 0.0)
                 if code in univ_codes:
                     prior += 0.12
                 if prior > 0.0:
@@ -128,18 +119,18 @@ class LoincService:
     def stats(self) -> dict[str, Any]:
         conn = self._conn()
         total = conn.execute("SELECT COUNT(*) FROM loinc_summary").fetchone()[0]
-        statuses = [
-            {"status": r[0], "count": int(r[1])}
-            for r in conn.execute(
-                "SELECT status, COUNT(*) FROM loinc_summary GROUP BY status ORDER BY COUNT(*) DESC"
-            ).fetchall()
-        ]
-        classtypes = [
-            {"classtype": r[0], "count": int(r[1])}
-            for r in conn.execute(
-                "SELECT classtype, COUNT(*) FROM loinc_summary GROUP BY classtype ORDER BY classtype"
-            ).fetchall()
-        ]
+        statuses = [{
+            "status": r[0],
+            "count": int(r[1])
+        } for r in conn.execute(
+            "SELECT status, COUNT(*) FROM loinc_summary GROUP BY status ORDER BY COUNT(*) DESC").
+                    fetchall()]
+        classtypes = [{
+            "classtype": r[0],
+            "count": int(r[1])
+        } for r in conn.execute(
+            "SELECT classtype, COUNT(*) FROM loinc_summary GROUP BY classtype ORDER BY classtype").
+                      fetchall()]
         return {
             "total_terms": int(total),
             "statuses": statuses,
@@ -169,9 +160,8 @@ class LoincService:
         assert self._idx_to_code is not None
         conn = self._conn()
 
-        eff_statuses = (
-            ["ACTIVE"] if statuses is None else [s.strip().upper() for s in statuses if s.strip()]
-        )
+        eff_statuses = (["ACTIVE"]
+                        if statuses is None else [s.strip().upper() for s in statuses if s.strip()])
 
         where_clauses: list[str] = []
         where_params: list[object] = []
@@ -197,27 +187,18 @@ class LoincService:
 
         allowed_indices: np.ndarray | None = None
         allowed_set: frozenset[int] | set[int] | None = None
-        is_default_active_only = (
-            eff_statuses == ["ACTIVE"]
-            and not classtype
-            and not loinc_class
-            and not scale_typ
-            and not system
-            and not exclude_third_party_copyright
-        )
+        is_default_active_only = (eff_statuses == ["ACTIVE"] and not classtype and
+                                  not loinc_class and not scale_typ and not system and
+                                  not exclude_third_party_copyright)
         if is_default_active_only:
             allowed_indices = self._active_indices
             allowed_set = self._active_set
         elif where_clauses:
-            sql = "SELECT vec_idx FROM loinc_summary WHERE " + " AND ".join(
-                where_clauses
-            )
+            sql = "SELECT vec_idx FROM loinc_summary WHERE " + " AND ".join(where_clauses)
             allowed_rows = conn.execute(sql, where_params).fetchall()
             if not allowed_rows:
                 return []
-            allowed_indices = np.fromiter(
-                (int(r[0]) for r in allowed_rows), dtype=np.int64
-            )
+            allowed_indices = np.fromiter((int(r[0]) for r in allowed_rows), dtype=np.int64)
             allowed_set = set(int(x) for x in allowed_indices.tolist())
 
         # Build FTS filter expressions using matching UNINDEXED columns
@@ -282,7 +263,7 @@ class LoincService:
                 if row is not None:
                     hits.add(int(row[0]))
             for r in conn.execute(
-                "SELECT vec_idx FROM loinc_summary WHERE LOWER(long_common_name) = LOWER(?) LIMIT 5",
+                    "SELECT vec_idx FROM loinc_summary WHERE LOWER(long_common_name) = LOWER(?) LIMIT 5",
                 (clean,),
             ).fetchall():
                 hits.add(int(r[0]))
@@ -356,171 +337,148 @@ class LoincService:
             row = row_by_idx.get(hit.vec_idx)
             if row is None:
                 continue
-            output.append(
-                {
-                    "code": row["loinc_num"],
-                    "long_common_name": row["long_common_name"],
-                    "shortname": row["shortname"],
-                    "display_name": row["display_name"],
-                    "consumer_name": row["consumer_name"],
-                    "status": row["status"],
-                    "classtype": row["classtype"],
-                    "loinc_class": row["loinc_class"],
-                    "order_obs": row["order_obs"],
-                    "copyright_origin": row["copyright_origin"],
-                    "axes": {
-                        "component": row["COMPONENT"],
-                        "property": row["PROPERTY"],
-                        "time_aspect": row["TIME_ASPCT"],
-                        "system": row["system"],
-                        "scale_type": row["scale_typ"],
-                        "method_type": row["METHOD_TYP"],
-                    },
-                    "example_ucum_units": row["EXAMPLE_UCUM_UNITS"],
-                    "zh_tw": {
-                        "component": row["zh_tw_component"],
-                        "system": row["zh_tw_system"],
-                        "method": row["zh_tw_method"],
-                        "related": row["zh_tw_related"],
-                    },
-                    "score": round(float(hit.final_score), 6),
-                    "scores": {
-                        "dense": round(hit.dense_score, 6)
-                        if hit.dense_score is not None
-                        else None,
-                        "lexical": round(hit.lexical_score, 6)
-                        if hit.lexical_score is not None
-                        else None,
-                        "rrf": round(hit.rrf_score, 6),
-                        "rerank": round(hit.rerank_score, 6)
-                        if hit.rerank_score is not None
-                        else None,
-                        "exact_match": hit.exact_match,
-                    },
-                    "snomed_mappings": json.loads(row["snomed_mappings_json"]),
-                }
-            )
+            output.append({
+                "code": row["loinc_num"],
+                "long_common_name": row["long_common_name"],
+                "shortname": row["shortname"],
+                "display_name": row["display_name"],
+                "consumer_name": row["consumer_name"],
+                "status": row["status"],
+                "classtype": row["classtype"],
+                "loinc_class": row["loinc_class"],
+                "order_obs": row["order_obs"],
+                "copyright_origin": row["copyright_origin"],
+                "axes": {
+                    "component": row["COMPONENT"],
+                    "property": row["PROPERTY"],
+                    "time_aspect": row["TIME_ASPCT"],
+                    "system": row["system"],
+                    "scale_type": row["scale_typ"],
+                    "method_type": row["METHOD_TYP"],
+                },
+                "example_ucum_units": row["EXAMPLE_UCUM_UNITS"],
+                "zh_tw": {
+                    "component": row["zh_tw_component"],
+                    "system": row["zh_tw_system"],
+                    "method": row["zh_tw_method"],
+                    "related": row["zh_tw_related"],
+                },
+                "score": round(float(hit.final_score), 6),
+                "scores": {
+                    "dense":
+                        round(hit.dense_score, 6) if hit.dense_score is not None else None,
+                    "lexical":
+                        round(hit.lexical_score, 6) if hit.lexical_score is not None else None,
+                    "rrf":
+                        round(hit.rrf_score, 6),
+                    "rerank":
+                        round(hit.rerank_score, 6) if hit.rerank_score is not None else None,
+                    "exact_match":
+                        hit.exact_match,
+                },
+                "snomed_mappings": json.loads(row["snomed_mappings_json"]),
+            })
         return output
 
     def get_code(self, loinc_num: str) -> dict[str, Any] | None:
         conn = self._conn()
         code = loinc_num.strip().upper()
-        core = conn.execute(
-            "SELECT * FROM loinc WHERE UPPER(LOINC_NUM) = ?", (code,)
-        ).fetchone()
+        core = conn.execute("SELECT * FROM loinc WHERE UPPER(LOINC_NUM) = ?", (code,)).fetchone()
         if core is None:
             return None
 
-        summary = conn.execute(
-            "SELECT * FROM loinc_summary WHERE loinc_num = ?", (core["LOINC_NUM"],)
-        ).fetchone()
+        summary = conn.execute("SELECT * FROM loinc_summary WHERE loinc_num = ?",
+                               (core["LOINC_NUM"],)).fetchone()
         real_code = str(core["LOINC_NUM"])
 
-        parts = [
-            {
-                "part_number": r["PartNumber"],
-                "part_name": r["PartName"],
-                "part_type": r["PartTypeName"],
-                "link_type": r["LinkTypeName"],
-                "property": r["Property"],
-            }
-            for r in conn.execute(
-                """
+        parts = [{
+            "part_number": r["PartNumber"],
+            "part_name": r["PartName"],
+            "part_type": r["PartTypeName"],
+            "link_type": r["LinkTypeName"],
+            "property": r["Property"],
+        } for r in conn.execute(
+            """
                 SELECT PartNumber, PartName, PartTypeName, LinkTypeName, Property
                 FROM part_link_primary
                 WHERE LoincNumber = ?
                 ORDER BY LinkTypeName, PartTypeName
                 """,
-                (real_code,),
-            ).fetchall()
-        ]
+            (real_code,),
+        ).fetchall()]
 
-        map_to = [
-            {"map_to": r["MAP_TO"], "comment": r["COMMENT"]}
-            for r in conn.execute(
-                "SELECT MAP_TO, COMMENT FROM map_to WHERE LOINC = ?", (real_code,)
-            ).fetchall()
-        ]
+        map_to = [{
+            "map_to": r["MAP_TO"],
+            "comment": r["COMMENT"]
+        } for r in conn.execute("SELECT MAP_TO, COMMENT FROM map_to WHERE LOINC = ?", (
+            real_code,)).fetchall()]
 
         hier_rows = conn.execute(
             "SELECT PATH_TO_ROOT, IMMEDIATE_PARENT FROM component_hierarchy WHERE CODE = ?",
             (real_code,),
         ).fetchall()
         parent_part_ids = list(
-            dict.fromkeys(r["IMMEDIATE_PARENT"] for r in hier_rows if r["IMMEDIATE_PARENT"])
-        )
+            dict.fromkeys(r["IMMEDIATE_PARENT"] for r in hier_rows if r["IMMEDIATE_PARENT"]))
         part_names: dict[str, str] = {}
         if parent_part_ids:
             ph = ",".join("?" for _ in parent_part_ids)
             for r in conn.execute(
-                f"SELECT DISTINCT CODE, CODE_TEXT FROM component_hierarchy WHERE CODE IN ({ph})",
-                parent_part_ids,
+                    f"SELECT DISTINCT CODE, CODE_TEXT FROM component_hierarchy WHERE CODE IN ({ph})",
+                    parent_part_ids,
             ).fetchall():
                 part_names[str(r["CODE"])] = str(r["CODE_TEXT"])
 
-        hierarchy = [
-            {
-                "immediate_parent": r["IMMEDIATE_PARENT"],
-                "immediate_parent_name": part_names.get(r["IMMEDIATE_PARENT"], ""),
-                "path_to_root": r["PATH_TO_ROOT"],
-            }
-            for r in hier_rows
-        ]
+        hierarchy = [{
+            "immediate_parent": r["IMMEDIATE_PARENT"],
+            "immediate_parent_name": part_names.get(r["IMMEDIATE_PARENT"], ""),
+            "path_to_root": r["PATH_TO_ROOT"],
+        } for r in hier_rows]
 
-        parent_panels = [
-            {
-                "parent_loinc": r["ParentLoinc"],
-                "parent_name": r["ParentName"],
-                "required": r["ObservationRequiredInPanel"],
-            }
-            for r in conn.execute(
-                """
+        parent_panels = [{
+            "parent_loinc": r["ParentLoinc"],
+            "parent_name": r["ParentName"],
+            "required": r["ObservationRequiredInPanel"],
+        } for r in conn.execute(
+            """
                 SELECT DISTINCT ParentLoinc, ParentName, ObservationRequiredInPanel
                 FROM panels_and_forms
                 WHERE Loinc = ? AND ParentLoinc != Loinc
                 """,
-                (real_code,),
-            ).fetchall()
-        ]
-        panel_members = [
-            {
-                "sequence": r["SEQUENCE"],
-                "loinc": r["Loinc"],
-                "name": r["LoincName"],
-                "display_name": r["DisplayNameForForm"],
-                "required": r["ObservationRequiredInPanel"],
-                "cardinality": r["ObservationCategory"],
-            }
-            for r in conn.execute(
-                """
+            (real_code,),
+        ).fetchall()]
+        panel_members = [{
+            "sequence": r["SEQUENCE"],
+            "loinc": r["Loinc"],
+            "name": r["LoincName"],
+            "display_name": r["DisplayNameForForm"],
+            "required": r["ObservationRequiredInPanel"],
+            "cardinality": r["ObservationCategory"],
+        } for r in conn.execute(
+            """
                 SELECT SEQUENCE, Loinc, LoincName, DisplayNameForForm,
                        ObservationRequiredInPanel, ObservationCategory
                 FROM panels_and_forms
                 WHERE ParentLoinc = ? AND Loinc != ParentLoinc
                 ORDER BY CAST(SEQUENCE AS INTEGER), Loinc
                 """,
-                (real_code,),
-            ).fetchall()
-        ]
+            (real_code,),
+        ).fetchall()]
 
-        groups = [
-            {
-                "category": r["Category"],
-                "group_id": r["GroupId"],
-                "group_name": r["Group"],
-                "parent_group": r["ParentGroup"],
-            }
-            for r in conn.execute(
-                """
+        groups = [{
+            "category": r["Category"],
+            "group_id": r["GroupId"],
+            "group_name": r["Group"],
+            "parent_group": r["ParentGroup"],
+        } for r in conn.execute(
+            """
                 SELECT DISTINCT gt.Category, gt.GroupId, g."Group", pg.ParentGroup
                 FROM group_terms gt
                 LEFT JOIN "group" g ON g.GroupId = gt.GroupId
                 LEFT JOIN parent_group pg ON pg.ParentGroupId = g.ParentGroupId
                 WHERE gt.LoincNumber = ?
                 """,
-                (real_code,),
-            ).fetchall()
-        ]
+            (real_code,),
+        ).fetchall()]
 
         answer_links = conn.execute(
             """
@@ -542,43 +500,36 @@ class LoincService:
                 """,
                 (link["AnswerListId"],),
             ).fetchall()
-            answer_lists.append(
-                {
-                    "answer_list_id": link["AnswerListId"],
-                    "answer_list_name": link["AnswerListName"],
-                    "link_type": link["AnswerListLinkType"],
-                    "applicable_context": link["ApplicableContext"],
-                    "answers": [
-                        {
-                            "sequence": a["SequenceNumber"],
-                            "answer_id": a["AnswerStringId"],
-                            "text": a["DisplayText"],
-                            "score": a["Score"],
-                            "ext_code_id": a["ExtCodeId"],
-                            "ext_code_system": a["ExtCodeSystem"],
-                        }
-                        for a in ans_rows
-                    ],
-                }
-            )
+            answer_lists.append({
+                "answer_list_id":
+                    link["AnswerListId"],
+                "answer_list_name":
+                    link["AnswerListName"],
+                "link_type":
+                    link["AnswerListLinkType"],
+                "applicable_context":
+                    link["ApplicableContext"],
+                "answers": [{
+                    "sequence": a["SequenceNumber"],
+                    "answer_id": a["AnswerStringId"],
+                    "text": a["DisplayText"],
+                    "score": a["Score"],
+                    "ext_code_id": a["ExtCodeId"],
+                    "ext_code_system": a["ExtCodeSystem"],
+                } for a in ans_rows],
+            })
 
-        zh_row = conn.execute(
-            "SELECT * FROM zh_cn5 WHERE LOINC_NUM = ?", (real_code,)
-        ).fetchone()
-        zh_tw = (
-            {
-                "component": to_traditional_tw(zh_row["COMPONENT"]),
-                "property": to_traditional_tw(zh_row["PROPERTY"]),
-                "time_aspect": to_traditional_tw(zh_row["TIME_ASPCT"]),
-                "system": to_traditional_tw(zh_row["SYSTEM"]),
-                "scale_type": to_traditional_tw(zh_row["SCALE_TYP"]),
-                "method_type": to_traditional_tw(zh_row["METHOD_TYP"]),
-                "class": to_traditional_tw(zh_row["CLASS"]),
-                "related": summary["zh_tw_related"] if summary else "",
-            }
-            if zh_row
-            else None
-        )
+        zh_row = conn.execute("SELECT * FROM zh_cn5 WHERE LOINC_NUM = ?", (real_code,)).fetchone()
+        zh_tw = ({
+            "component": to_traditional_tw(zh_row["COMPONENT"]),
+            "property": to_traditional_tw(zh_row["PROPERTY"]),
+            "time_aspect": to_traditional_tw(zh_row["TIME_ASPCT"]),
+            "system": to_traditional_tw(zh_row["SYSTEM"]),
+            "scale_type": to_traditional_tw(zh_row["SCALE_TYP"]),
+            "method_type": to_traditional_tw(zh_row["METHOD_TYP"]),
+            "class": to_traditional_tw(zh_row["CLASS"]),
+            "related": summary["zh_tw_related"] if summary else "",
+        } if zh_row else None)
 
         return {
             "loinc_num": real_code,
@@ -608,9 +559,7 @@ class LoincService:
             },
             "zh_tw": zh_tw,
             "parts": parts,
-            "snomed_mappings": json.loads(summary["snomed_mappings_json"])
-            if summary
-            else [],
+            "snomed_mappings": json.loads(summary["snomed_mappings_json"]) if summary else [],
             "hierarchy": hierarchy,
             "parent_panels": parent_panels,
             "panel_members": panel_members,
@@ -647,21 +596,18 @@ class LoincService:
             """,
             (sctid.strip(), limit),
         ).fetchall()
-        return [
-            {
-                "code": r["loinc_num"],
-                "long_common_name": r["long_common_name"],
-                "shortname": r["shortname"],
-                "status": r["status"],
-                "loinc_class": r["loinc_class"],
-                "system": r["system"],
-                "scale_typ": r["scale_typ"],
-                "matched_part": {
-                    "part_number": r["PartNumber"],
-                    "part_name": r["PartName"],
-                    "part_type": r["PartTypeName"],
-                    "equivalence": r["Equivalence"],
-                },
-            }
-            for r in rows
-        ]
+        return [{
+            "code": r["loinc_num"],
+            "long_common_name": r["long_common_name"],
+            "shortname": r["shortname"],
+            "status": r["status"],
+            "loinc_class": r["loinc_class"],
+            "system": r["system"],
+            "scale_typ": r["scale_typ"],
+            "matched_part": {
+                "part_number": r["PartNumber"],
+                "part_name": r["PartName"],
+                "part_type": r["PartTypeName"],
+                "equivalence": r["Equivalence"],
+            },
+        } for r in rows]

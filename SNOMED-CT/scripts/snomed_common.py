@@ -22,7 +22,8 @@ def find_release_dir(data_dir: pathlib.Path = DATA_DIR) -> pathlib.Path:
     return candidates[0]
 
 
-def get_release_tables(release_dir: pathlib.Path, edition_type: str = "Snapshot") -> dict[str, pathlib.Path]:
+def get_release_tables(release_dir: pathlib.Path,
+                       edition_type: str = "Snapshot") -> dict[str, pathlib.Path]:
     """Return a logical-name -> file-path mapping for Snapshot or Full RF2 tables."""
     if edition_type not in ("Snapshot", "Full"):
         raise ValueError(f"edition_type must be 'Snapshot' or 'Full', got {edition_type!r}")
@@ -37,7 +38,8 @@ def get_release_tables(release_dir: pathlib.Path, edition_type: str = "Snapshot"
         "identifier": ("Terminology", f"sct2_Identifier_{edition_type}_"),
         "relationship": ("Terminology", f"sct2_Relationship_{edition_type}_"),
         "stated_relationship": ("Terminology", f"sct2_StatedRelationship_{edition_type}_"),
-        "relationship_concrete_values": ("Terminology", f"sct2_RelationshipConcreteValues_{edition_type}_"),
+        "relationship_concrete_values":
+            ("Terminology", f"sct2_RelationshipConcreteValues_{edition_type}_"),
         "text_definition": ("Terminology", f"sct2_TextDefinition_{edition_type}-"),
         "owl_expression": ("Terminology", f"sct2_sRefset_OWLExpression{edition_type}_"),
         "simple_refset": ("Refset/Content", f"der2_Refset_Simple{edition_type}_"),
@@ -50,8 +52,10 @@ def get_release_tables(release_dir: pathlib.Path, edition_type: str = "Snapshot"
         "module_dependency": ("Refset/Metadata", f"der2_ssRefset_ModuleDependency{edition_type}_"),
         "description_type": ("Refset/Metadata", f"der2_ciRefset_DescriptionType{edition_type}_"),
         "mrcm_domain": ("Refset/Metadata", f"der2_sssssssRefset_MRCMDomain{edition_type}_"),
-        "mrcm_attribute_domain": ("Refset/Metadata", f"der2_cissccRefset_MRCMAttributeDomain{edition_type}_"),
-        "mrcm_attribute_range": ("Refset/Metadata", f"der2_ssccRefset_MRCMAttributeRange{edition_type}_"),
+        "mrcm_attribute_domain":
+            ("Refset/Metadata", f"der2_cissccRefset_MRCMAttributeDomain{edition_type}_"),
+        "mrcm_attribute_range":
+            ("Refset/Metadata", f"der2_ssccRefset_MRCMAttributeRange{edition_type}_"),
         "mrcm_module_scope": ("Refset/Metadata", f"der2_cRefset_MRCMModuleScope{edition_type}_"),
     }
     tables: dict[str, pathlib.Path] = {}

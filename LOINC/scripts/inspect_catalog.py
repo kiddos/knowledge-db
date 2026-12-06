@@ -91,13 +91,17 @@ def render_markdown(entries: list[FileEntry], duplicates: list[list[FileEntry]])
     for e in entries:
         cols = str(e.columns) if e.columns is not None else "-"
         rows = f"{e.rows:,}" if e.rows is not None else "-"
-        lines.append(f"| `{e.rel_path}` | `{e.suffix or 'none'}` | {e.size_human} | {cols} | {rows} |")
+        lines.append(
+            f"| `{e.rel_path}` | `{e.suffix or 'none'}` | {e.size_human} | {cols} | {rows} |")
     return "\n".join(lines)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Inspect all files in LOINC/data.")
-    parser.add_argument("--data-dir", type=pathlib.Path, default=DATA_DIR, help="Path to LOINC/data")
+    parser.add_argument("--data-dir",
+                        type=pathlib.Path,
+                        default=DATA_DIR,
+                        help="Path to LOINC/data")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
     parser.add_argument("--no-hash", action="store_true", help="Skip SHA-256 duplicate detection")
     args = parser.parse_args()

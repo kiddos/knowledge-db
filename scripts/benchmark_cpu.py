@@ -253,22 +253,19 @@ def run_cpu_benchmark(
                         top_label = ""
                         if res:
                             top_label = res[0].get("preferred_term") or res[0].get(
-                                "long_common_name", ""
-                            )
-                        details.append(
-                            {
-                                "id": case["id"],
-                                "lang": case["lang"],
-                                "query": case["query"],
-                                "rank": rank,
-                                "top1": codes[0] if codes else None,
-                                "top1_label": top_label,
-                                "total_ms": round(total_ms, 1),
-                                "embed_ms": round(embed_ms, 1),
-                                "retrieval_ms": round(retrieval_ms, 1),
-                                "rerank_ms": round(rerank_ms, 1),
-                            }
-                        )
+                                "long_common_name", "")
+                        details.append({
+                            "id": case["id"],
+                            "lang": case["lang"],
+                            "query": case["query"],
+                            "rank": rank,
+                            "top1": codes[0] if codes else None,
+                            "top1_label": top_label,
+                            "total_ms": round(total_ms, 1),
+                            "embed_ms": round(embed_ms, 1),
+                            "retrieval_ms": round(retrieval_ms, 1),
+                            "rerank_ms": round(rerank_ms, 1),
+                        })
                         if verbose:
                             status = f"rank={rank}" if rank else "MISS"
                             print(
@@ -369,8 +366,7 @@ def _print_summary(report: dict[str, Any], k: int) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Run CPU-only search benchmark on SNOMED-CT and LOINC."
-    )
+        description="Run CPU-only search benchmark on SNOMED-CT and LOINC.")
     parser.add_argument(
         "--suite",
         type=pathlib.Path,
@@ -465,9 +461,7 @@ def main() -> None:
 
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(
-            json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
+        args.out.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"\nSaved JSON report to {args.out}", flush=True)
 
 

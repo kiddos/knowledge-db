@@ -78,7 +78,7 @@ def import_csv_table(conn: sqlite3.Connection, table_name: str, csv_path: pathli
         for row in reader:
             if len(row) < len(cols):
                 row = row + [""] * (len(cols) - len(row))
-            batch.append(row[: len(cols)])
+            batch.append(row[:len(cols)])
             if len(batch) >= 10000:
                 conn.executemany(insert_sql, batch)
                 total += len(batch)
@@ -96,8 +96,12 @@ def import_csv_table(conn: sqlite3.Connection, table_name: str, csv_path: pathli
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build an indexed SQLite database from LOINC/data.")
-    parser.add_argument("--data-dir", type=pathlib.Path, default=DATA_DIR, help="Path to LOINC/data")
+    parser = argparse.ArgumentParser(
+        description="Build an indexed SQLite database from LOINC/data.")
+    parser.add_argument("--data-dir",
+                        type=pathlib.Path,
+                        default=DATA_DIR,
+                        help="Path to LOINC/data")
     parser.add_argument(
         "--out",
         type=pathlib.Path,
@@ -143,7 +147,8 @@ def main() -> None:
                 raise FileNotFoundError(f"Linguistic variant CSV not found: {csv_path}")
             tname = f"lv_{sanitize_ident(lang)}"
             count = import_csv_table(conn, tname, csv_path)
-            conn.execute(f'CREATE INDEX IF NOT EXISTS "idx_{tname}_LOINC_NUM" ON "{tname}" ("LOINC_NUM")')
+            conn.execute(
+                f'CREATE INDEX IF NOT EXISTS "idx_{tname}_LOINC_NUM" ON "{tname}" ("LOINC_NUM")')
             print(f"Imported {tname:22s}: {count:>10,d} rows")
 
         conn.commit()
