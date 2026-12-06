@@ -24,6 +24,12 @@ LOINC_USEARCH_PATH = LOINC_DB_DIR / "loinc_2.83.usearch"
 LOINC_VECTORS_PATH = LOINC_DB_DIR / "loinc_2.83.vectors.f16.npy"
 LOINC_IDS_PATH = LOINC_DB_DIR / "loinc_2.83.ids.json"
 
+ICD10CM_DATA_DIR = ROOT_DIR / "ICD10-CM" / "data"
+ICD10CM_DB_DIR = ROOT_DIR / "ICD10-CM" / "db"
+ICD10CM_SQLITE_PATH = ICD10CM_DB_DIR / "icd10cm_2027.sqlite"
+ICD10CM_USEARCH_PATH = ICD10CM_DB_DIR / "icd10cm_2027.usearch"
+ICD10CM_VECTORS_PATH = ICD10CM_DB_DIR / "icd10cm_2027.vectors.f16.npy"
+
 MODELS_DIR = pathlib.Path(os.environ.get("KNOWLEDGE_DB_MODELS_DIR", str(ROOT_DIR / "models")))
 
 DEFAULT_EMBED_MODEL_ID = "Alibaba-NLP/gte-multilingual-base"
@@ -53,10 +59,18 @@ LOINC_RERANK_INSTRUCTION = (
     "Determine whether the LOINC term accurately matches the clinical laboratory test, "
     "measurement, specimen, property, or panel requested in the query "
     "(supporting English and Traditional Chinese).")
+ICD10CM_QUERY_INSTRUCTION = (
+    "Given a diagnosis, symptom, injury, neoplasm, poisoning, or clinical condition query "
+    "(in English or Traditional Chinese), retrieve the matching ICD-10-CM code.")
+ICD10CM_RERANK_INSTRUCTION = (
+    "Determine whether the ICD-10-CM diagnosis code and description accurately represent "
+    "the clinical condition, injury, poisoning, or reason for encounter in the user query "
+    "(supporting English and Traditional Chinese).")
 
 _TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
     "snomed": ("snomed_20230131", SNOMED_DB_DIR),
     "loinc": ("loinc_2.83", LOINC_DB_DIR),
+    "icd10cm": ("icd10cm_2027", ICD10CM_DB_DIR),
 }
 
 

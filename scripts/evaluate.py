@@ -23,13 +23,15 @@ def evaluate_suite(
         cases: dict[str, list[dict[str, Any]]],
         k: int = 10,
         rerank: bool = DEFAULT_RERANK,
-        targets: tuple[str, ...] = ("snomed", "loinc"),
+        targets: tuple[str, ...] = ("snomed", "loinc", "icd10cm"),
 ) -> dict[str, Any]:
     summary: dict[str, Any] = {}
     if "snomed" in targets:
         client.snomed._ensure_loaded()
     if "loinc" in targets:
         client.loinc._ensure_loaded()
+    if "icd10cm" in targets:
+        client.icd10cm._ensure_loaded()
     if hasattr(client.embedder, "load"):
         client.embedder.load()
     if rerank and hasattr(client.reranker, "load"):
@@ -48,8 +50,10 @@ def evaluate_suite(
             t0 = time.monotonic()
             if domain == "snomed":
                 res = client.query_snomed(case["query"], k=k, rerank=rerank)
-            else:
+            elif domain == "loinc":
                 res = client.query_loinc(case["query"], k=k, rerank=rerank)
+            else:
+                res = client.query_icd10cm(case["query"], k=k, rerank=rerank)
             dt_ms = (time.monotonic() - t0) * 1000.0
             latencies_ms.append(dt_ms)
 
@@ -66,7 +70,8 @@ def evaluate_suite(
 
             top_label = ""
             if res:
-                top_label = res[0].get("preferred_term") or res[0].get("long_common_name", "")
+                top_label = (res[0].get("preferred_term") or res[0].get("long_common_name") or
+                             res[0].get("desc", ""))
             details.append({
                 "id": case["id"],
                 "lang": case["lang"],
@@ -92,7 +97,8 @@ def evaluate_suite(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Evaluate SNOMED-CT and LOINC retrieval.")
+    parser = argparse.ArgumentParser(
+        description="Evaluate SNOMED-CT, LOINC, and ICD-10-CM retrieval.")
     parser.add_argument(
         "--suite",
         type=pathlib.Path,
@@ -100,7 +106,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc"),
+        choices=("all", "snomed", "loinc", "icd10cm"),
         default="all",
     )
     parser.add_argument("-k", type=int, default=10)
@@ -112,7 +118,7 @@ def main() -> None:
     parser.add_argument("--embed-model", default=None, help="Embedding model ID / vector DB")
     args = parser.parse_args()
 
-    targets = ("snomed", "loinc") if args.target == "all" else (args.target,)
+    targets = ("snomed", "loinc", "icd10cm") if args.target == "all" else (args.target,)
     cases = json.loads(args.suite.read_text(encoding="utf-8"))
     client = KnowledgeDBClient(embed_model=args.embed_model)
     report = evaluate_suite(client, cases, k=args.k, rerank=args.rerank, targets=targets)

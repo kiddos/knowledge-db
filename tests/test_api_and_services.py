@@ -1,8 +1,9 @@
-"""End-to-end unit and API tests using synthetic SNOMED-CT RF2 and LOINC CSV fixtures."""
+"""End-to-end unit and API tests using synthetic SNOMED-CT, LOINC, and ICD-10-CM fixtures."""
 
 from __future__ import annotations
 
 import pathlib
+import zipfile
 
 import numpy as np
 import pytest
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from knowledge_db.api import create_app
 from knowledge_db.client import KnowledgeDBClient
 from knowledge_db.config import EMBED_DIM
+from knowledge_db.icd10cm.builder import build_icd10cm_sqlite, build_icd10cm_vectors
 from knowledge_db.loinc.builder import build_loinc_sqlite, build_loinc_vectors
 from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vectors
 
@@ -264,11 +266,178 @@ def _write_loinc_fixture(base_dir: pathlib.Path) -> pathlib.Path:
     return base_dir
 
 
+def _write_icd10cm_fixture(base_dir: pathlib.Path) -> pathlib.Path:
+    base_dir.mkdir(parents=True, exist_ok=True)
+    tabular_xml = """<?xml version="1.0" encoding="utf-8"?>
+<ICD10CM.tabular>
+  <version>2027</version>
+  <chapter>
+    <name>4</name>
+    <desc>Endocrine, nutritional and metabolic diseases (E00-E89)</desc>
+    <section id="E08-E13">
+      <desc>Diabetes mellitus (E08-E13)</desc>
+      <diag>
+        <name>E11</name>
+        <desc>Type 2 diabetes mellitus</desc>
+        <excludes1><note>type 1 diabetes mellitus (E10.-)</note></excludes1>
+        <diag>
+          <name>E11.9</name>
+          <desc>Type 2 diabetes mellitus without complications</desc>
+          <inclusionTerm>
+            <note>Adult-onset diabetes NOS</note>
+          </inclusionTerm>
+        </diag>
+      </diag>
+    </section>
+  </chapter>
+  <chapter>
+    <name>17</name>
+    <desc>Congenital malformations, deformations and chromosomal abnormalities (Q00-Q99)</desc>
+    <section id="Q80-Q89">
+      <desc>Other congenital malformations (Q80-Q89)</desc>
+      <diag>
+        <name>Q87.19</name>
+        <desc>Other congenital malformation syndromes predominantly associated with short stature</desc>
+      </diag>
+    </section>
+  </chapter>
+  <chapter>
+    <name>19</name>
+    <desc>Injury, poisoning and certain other consequences of external causes (S00-T88)</desc>
+    <section id="S00-S09">
+      <desc>Injuries to the head (S00-S09)</desc>
+      <diag>
+        <name>S02</name>
+        <desc>Fracture of skull and facial bones</desc>
+        <sevenChrDef>
+          <extension char="A">initial encounter for closed fracture</extension>
+          <extension char="D">subsequent encounter for fracture with routine healing</extension>
+          <extension char="S">sequela</extension>
+        </sevenChrDef>
+        <diag>
+          <name>S02.0</name>
+          <desc>Fracture of vault of skull</desc>
+        </diag>
+      </diag>
+    </section>
+    <section id="T36-T50">
+      <desc>Poisoning by, adverse effect of and underdosing of drugs, medicaments and biological substances (T36-T50)</desc>
+      <diag>
+        <name>T39.1</name>
+        <desc>Poisoning by, adverse effect of and underdosing of 4-Aminophenol derivatives</desc>
+        <sevenChrDef>
+          <extension char="A">initial encounter</extension>
+          <extension char="D">subsequent encounter</extension>
+          <extension char="S">sequela</extension>
+        </sevenChrDef>
+        <diag placeholder="true">
+          <name>T39.1X</name>
+          <desc>Poisoning by, adverse effect of and underdosing of 4-Aminophenol derivatives</desc>
+          <diag>
+            <name>T39.1X1</name>
+            <desc>Poisoning by 4-Aminophenol derivatives, accidental (unintentional)</desc>
+          </diag>
+        </diag>
+      </diag>
+    </section>
+  </chapter>
+  <chapter>
+    <name>22</name>
+    <desc>Codes for special purposes (U00-U85)</desc>
+    <section id="U00-U49">
+      <desc>Provisional assignment of new diseases of uncertain etiology or emergency use (U00-U49)</desc>
+      <diag>
+        <name>U07.1</name>
+        <desc>COVID-19</desc>
+      </diag>
+    </section>
+  </chapter>
+</ICD10CM.tabular>
+"""
+    index_xml = """<?xml version="1.0" encoding="utf-8"?>
+<ICD10CM.index>
+  <version>2027</version>
+  <letter>
+    <title>A</title>
+    <mainTerm>
+      <title>Aarskog's syndrome</title>
+      <code>Q87.19</code>
+    </mainTerm>
+  </letter>
+</ICD10CM.index>
+"""
+    drug_xml = """<?xml version="1.0" encoding="utf-8"?>
+<ICD10CM.index>
+  <version>2027</version>
+  <letter>
+    <title>A</title>
+    <mainTerm>
+      <title>Acetaminophen</title>
+      <cell col="2">T39.1X1</cell>
+      <cell col="3">--</cell>
+      <cell col="4">--</cell>
+      <cell col="5">--</cell>
+      <cell col="6">--</cell>
+      <cell col="7">--</cell>
+    </mainTerm>
+  </letter>
+</ICD10CM.index>
+"""
+    neoplasm_xml = """<?xml version="1.0" encoding="utf-8"?>
+<ICD10CM.index>
+  <version>2027</version>
+  <letter>
+    <title>N</title>
+    <mainTerm>
+      <title>Neoplasm, neoplastic</title>
+      <term level="1">
+        <title>abdomen, abdominal</title>
+        <cell col="2">C76.2</cell>
+        <cell col="3">C79.8-</cell>
+        <cell col="4">-</cell>
+        <cell col="5">D36.7</cell>
+        <cell col="6">D48.7</cell>
+        <cell col="7">D49.89</cell>
+      </term>
+    </mainTerm>
+  </letter>
+</ICD10CM.index>
+"""
+    with zipfile.ZipFile(base_dir / "icd10cm-table-and-index-2027.zip", "w") as zf:
+        zf.writestr("icd10cm-table-and-index-2027/icd10cm-tabular_-2027.xml", tabular_xml)
+        zf.writestr("icd10cm-table-and-index-2027/icd10cm-index-2027.xml", index_xml)
+        zf.writestr("icd10cm-table-and-index-2027/icd10cm-drug-2027.xml", drug_xml)
+        zf.writestr("icd10cm-table-and-index-2027/icd10cm-neoplasm-2027.xml", neoplasm_xml)
+
+    # Minimal Conversion Table XLSX with a serial date and trailing whitespace
+    ss_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="5" uniqueCount="5">
+  <si><t>Current code assignment</t></si>
+  <si><t>Effective</t></si>
+  <si><t>Previous Code(s) Assignment</t></si>
+  <si><t>U07.1 </t></si>
+  <si><t>B97.29</t></si>
+</sst>"""
+    sheet1_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>
+    <row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2" t="s"><v>1</v></c><c r="C2" t="s"><v>2</v></c></row>
+    <row r="3"><c r="A3" t="s"><v>3</v></c><c r="B3"><v>43922</v></c><c r="C3" t="s"><v>4</v></c></row>
+  </sheetData>
+</worksheet>"""
+    with zipfile.ZipFile(base_dir / "ICD-10-CM-CONVERSION-TABLE-FY2027.xlsx", "w") as xz:
+        xz.writestr("xl/sharedStrings.xml", ss_xml)
+        xz.writestr("xl/worksheets/sheet1.xml", sheet1_xml)
+
+    return base_dir
+
+
 @pytest.fixture(scope="module")
 def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBClient:
     root = tmp_path_factory.mktemp("kdb")
     snomed_data = _write_snomed_fixture(root / "snomed_data")
     loinc_data = _write_loinc_fixture(root / "loinc_data")
+    icd10cm_data = _write_icd10cm_fixture(root / "icd10cm_data")
 
     snomed_sqlite = root / "snomed.sqlite"
     snomed_vecs = root / "snomed.vectors.f16.npy"
@@ -277,6 +446,10 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
     loinc_sqlite = root / "loinc.sqlite"
     loinc_vecs = root / "loinc.vectors.f16.npy"
     loinc_usearch = root / "loinc.usearch"
+
+    icd10cm_sqlite = root / "icd10cm.sqlite"
+    icd10cm_vecs = root / "icd10cm.vectors.f16.npy"
+    icd10cm_usearch = root / "icd10cm.usearch"
 
     embedder = DeterministicFakeEmbedder()
     reranker = DeterministicFakeReranker()
@@ -301,6 +474,16 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
         chunk_size=16,
     )
 
+    build_icd10cm_sqlite(data_dir=icd10cm_data, sqlite_path=icd10cm_sqlite)
+    build_icd10cm_vectors(
+        sqlite_path=icd10cm_sqlite,
+        vectors_path=icd10cm_vecs,
+        usearch_path=icd10cm_usearch,
+        embedder=embedder,
+        batch_size=8,
+        chunk_size=16,
+    )
+
     return KnowledgeDBClient(
         snomed_sqlite_path=snomed_sqlite,
         snomed_usearch_path=snomed_usearch,
@@ -308,6 +491,9 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
         loinc_sqlite_path=loinc_sqlite,
         loinc_usearch_path=loinc_usearch,
         loinc_vectors_path=loinc_vecs,
+        icd10cm_sqlite_path=icd10cm_sqlite,
+        icd10cm_usearch_path=icd10cm_usearch,
+        icd10cm_vectors_path=icd10cm_vecs,
         embedder=embedder,
         reranker=reranker,
     )
@@ -388,6 +574,64 @@ def test_loinc_query_zh_tw_status_and_panels(built_test_client: KnowledgeDBClien
     assert all(r["scores"]["exact_match"] is False for r in text_hyphen)
 
 
+def test_icd10cm_query_filters_7th_char_and_tables(built_test_client: KnowledgeDBClient) -> None:
+    # Placeholder node T39.1X must not appear in vector index
+    stats = built_test_client.icd10cm.stats()
+    assert stats["total_diag_nodes"] == 9
+    assert stats["placeholder_nodes"] == 1
+    assert stats["indexed_nodes"] == 8
+    assert stats["billable_codes"] == 9  # E11.9, Q87.19, U07.1 + S02.0*3 + T39.1X1*3
+
+    # Exact dotless & 7th-char code queries resolve cleanly
+    dotless_hits = built_test_client.query_icd10cm("E119", k=2)
+    assert dotless_hits[0]["code"] == "E11.9"
+    assert dotless_hits[0]["scores"]["exact_match"] is True
+
+    seven_chr_hits = built_test_client.query_icd10cm("S02.0XXA", k=2)
+    assert seven_chr_hits[0]["code"] == "S02.0"
+    assert seven_chr_hits[0]["matched_billable"]["billable_code"] == "S02.0XXA"
+    assert seven_chr_hits[0]["matched_billable"]["seventh_char"] == "A"
+
+    # Index eponym and drug table enrichment surface Q87.19 and T39.1X1
+    aarskog = built_test_client.query_icd10cm("Aarskog syndrome", k=2)
+    assert aarskog[0]["code"] == "Q87.19"
+
+    acet = built_test_client.query_icd10cm("Acetaminophen", k=3)
+    assert any(r["code"] == "T39.1X1" for r in acet)
+
+    # Chapter & billable_only filters
+    headers_only = built_test_client.query_icd10cm("diabetes",
+                                                   k=5,
+                                                   chapter="4",
+                                                   billable_only=False)
+    assert [r["code"] for r in headers_only] == ["E11"]
+
+    # Inspection with 7th-char resolution, SNOMED cross-map, hierarchy, conversion & tables
+    info = built_test_client.icd10cm.get_code("E11.9")
+    assert info is not None
+    assert "Adult-onset diabetes NOS" in info["notes"]["inclusionTerm"]
+    assert info["snomed_mappings"][0]["concept_id"] == "44054006"
+
+    info_7th = built_test_client.icd10cm.get_code("T39.1X1A")
+    assert info_7th is not None
+    assert info_7th["code"] == "T39.1X1"
+    assert info_7th["matched_billable"]["billable_code"] == "T39.1X1A"
+
+    hier = built_test_client.icd10cm.get_hierarchy("T39.1", direction="descendants")
+    assert hier is not None
+    assert [d["code"] for d in hier["descendants"]] == ["T39.1X", "T39.1X1"]
+
+    conv = built_test_client.icd10cm.lookup_conversion("U07.1")
+    assert conv["as_current"][0]["effective_date"] == "2020-04-01"
+    assert conv["as_current"][0]["previous_codes"] == "B97.29"
+
+    drugs = built_test_client.icd10cm.search_drugs("Acetaminophen")
+    assert drugs[0]["poisoning_accidental"] == "T39.1X1"
+
+    neos = built_test_client.icd10cm.search_neoplasms("abdomen")
+    assert neos[0]["malignant_primary"] == "C76.2"
+
+
 def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
     app = create_app(client=built_test_client)
     with TestClient(app) as tc:
@@ -395,6 +639,7 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert health.status_code == 200
         assert health.json()["snomed_ready"] is True
         assert health.json()["loinc_ready"] is True
+        assert health.json()["icd10cm_ready"] is True
 
         r1 = tc.post("/snomed/query", json={"text": "44054006", "k": 2})
         assert r1.status_code == 200
@@ -414,6 +659,12 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert stats.status_code == 200
         assert stats.json()["snomed"]["active_concepts_indexed"] == 6
         assert stats.json()["loinc"]["total_terms"] == 4
+        assert stats.json()["icd10cm"]["indexed_nodes"] == 8
+
+        r3 = tc.post("/icd10cm/query", json={"text": "E11.9", "k": 2})
+        assert r3.status_code == 200
+        assert r3.json()["terminology"] == "ICD-10-CM"
+        assert r3.json()["results"][0]["code"] == "E11.9"
 
         assert tc.get("/api/v1/snomed/concepts/44054006").status_code == 200
         assert tc.get("/api/v1/snomed/concepts/44054006/hierarchy").status_code == 200
@@ -423,8 +674,16 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert tc.get("/api/v1/loinc/panels/58410-2").json()["members"][0]["loinc"] == "718-7"
         assert tc.get("/api/v1/loinc/maps/snomed/44054006").json()["count"] == 1
         assert tc.get("/api/v1/loinc/codes/0000-0").status_code == 404
+        assert tc.get("/api/v1/icd10cm/codes/S02.0XXA").status_code == 200
+        assert tc.get("/api/v1/icd10cm/codes/E11/hierarchy").status_code == 200
+        assert tc.get("/api/v1/icd10cm/conversion/U07.1").json(
+        )["as_current"][0]["previous_codes"] == "B97.29"
+        assert tc.get("/api/v1/icd10cm/drugs?q=Acetaminophen").json()["count"] == 1
+        assert tc.get("/api/v1/icd10cm/neoplasms?q=abdomen").json()["count"] == 1
+        assert tc.get("/api/v1/icd10cm/codes/Z99.999").status_code == 404
         assert tc.post("/snomed/query", json={"text": "   ", "k": 5}).status_code == 422
         assert tc.post("/snomed/query", json={"text": "diabetes", "k": 0}).status_code == 422
+        assert tc.post("/icd10cm/query", json={"text": "   ", "k": 5}).status_code == 422
 
 
 def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
@@ -448,11 +707,17 @@ def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
             "query": "糖化血紅蛋白",
             "expected_any": ["4548-4"],
         }],
+        "icd10cm": [{
+            "id": "icd10cm_dm2",
+            "lang": "en",
+            "query": "Type 2 diabetes mellitus without complications",
+            "expected_any": ["E11.9"],
+        }],
     }
     report = run_cpu_benchmark(
         built_test_client,
         cases,
-        targets=("snomed", "loinc"),
+        targets=("snomed", "loinc", "icd10cm"),
         modes=(False, True),
         k=3,
         warmup_queries=1,
@@ -463,7 +728,7 @@ def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
     assert "load_times_ms" in report
     for mode_key in ("no_rerank", "rerank"):
         assert mode_key in report["results"]
-        for domain in ("snomed", "loinc"):
+        for domain in ("snomed", "loinc", "icd10cm"):
             stats = report["results"][mode_key][domain]
             assert stats["unique_queries"] == 1
             assert stats["measured_runs"] == 1
@@ -541,15 +806,20 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
 
     snomed_raw = _write_snomed_fixture(tmp_path / "snomed_raw")
     loinc_raw = _write_loinc_fixture(tmp_path / "loinc_raw")
+    icd10cm_raw = _write_icd10cm_fixture(tmp_path / "icd10cm_raw")
     snomed_db_dir = tmp_path / "snomed_db"
     loinc_db_dir = tmp_path / "loinc_db"
+    icd10cm_db_dir = tmp_path / "icd10cm_db"
     snomed_db_dir.mkdir(parents=True, exist_ok=True)
     loinc_db_dir.mkdir(parents=True, exist_ok=True)
+    icd10cm_db_dir.mkdir(parents=True, exist_ok=True)
 
     snomed_sqlite = snomed_db_dir / "snomed_20230131.sqlite"
     loinc_sqlite = loinc_db_dir / "loinc_2.83.sqlite"
+    icd10cm_sqlite = icd10cm_db_dir / "icd10cm_2027.sqlite"
     build_snomed_sqlite(data_dir=snomed_raw, sqlite_path=snomed_sqlite)
     build_loinc_sqlite(data_dir=loinc_raw, sqlite_path=loinc_sqlite)
+    build_icd10cm_sqlite(data_dir=icd10cm_raw, sqlite_path=icd10cm_sqlite)
 
     emb_a = ConfigurableFakeEmbedder("org/model-a", dim=64)
     emb_b = ConfigurableFakeEmbedder("org/model-b", dim=128)
@@ -558,9 +828,11 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
     for emb in (emb_a, emb_b):
         build_snomed_vectors(sqlite_path=snomed_sqlite, embedder=emb)
         build_loinc_vectors(sqlite_path=loinc_sqlite, embedder=emb)
+        build_icd10cm_vectors(sqlite_path=icd10cm_sqlite, embedder=emb)
 
     snomed_models = discover_vector_dbs("snomed", db_dir=snomed_db_dir)
     loinc_models = discover_vector_dbs("loinc", db_dir=loinc_db_dir)
+    icd10cm_models = discover_vector_dbs("icd10cm", db_dir=icd10cm_db_dir)
     assert {
         m["model_id"]: m["ndim"] for m in snomed_models
     } == {
@@ -573,10 +845,17 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         "org/model-a": 64,
         "org/model-b": 128,
     }
+    assert {
+        m["model_id"]: m["ndim"] for m in icd10cm_models
+    } == {
+        "org/model-a": 64,
+        "org/model-b": 128,
+    }
 
     client = KnowledgeDBClient(
         snomed_sqlite_path=snomed_sqlite,
         loinc_sqlite_path=loinc_sqlite,
+        icd10cm_sqlite_path=icd10cm_sqlite,
         embed_model="org/model-a",
         embedder=emb_a,
         reranker=DeterministicFakeReranker(),
@@ -589,6 +868,7 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         assert models_resp.json()["default_embed_model"] == "org/model-a"
         assert len(models_resp.json()["snomed"]) == 2
         assert len(models_resp.json()["loinc"]) == 2
+        assert len(models_resp.json()["icd10cm"]) == 2
 
         r_default = tc.post("/api/v1/snomed/query", json={"text": "diabetes", "k": 2})
         assert r_default.status_code == 200
@@ -618,6 +898,18 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         assert r_loinc_b.status_code == 200
         assert r_loinc_b.json()["embed_model"] == "org/model-b"
         assert r_loinc_b.json()["results"][0]["code"] == "4548-4"
+
+        r_icd_b = tc.post(
+            "/api/v1/icd10cm/query",
+            json={
+                "text": "COVID-19",
+                "k": 2,
+                "embed_model": "org/model-b"
+            },
+        )
+        assert r_icd_b.status_code == 200
+        assert r_icd_b.json()["embed_model"] == "org/model-b"
+        assert r_icd_b.json()["results"][0]["code"] == "U07.1"
 
         r_missing = tc.post(
             "/api/v1/snomed/query",

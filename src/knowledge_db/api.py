@@ -1,4 +1,4 @@
-"""FastAPI REST service for bilingual SNOMED-CT and LOINC knowledge databases."""
+"""FastAPI REST service for bilingual SNOMED-CT, LOINC, and ICD-10-CM knowledge databases."""
 
 from __future__ import annotations
 
@@ -73,6 +73,39 @@ class LoincQueryRequest(BaseModel):
     )
 
 
+class Icd10cmQueryRequest(BaseModel):
+    text: str = Field(..., min_length=1, description="English or Traditional Chinese query text")
+    k: int = Field(DEFAULT_TOP_K, ge=1, le=MAX_TOP_K, description="Number of top codes to return")
+    chapter: str | None = Field(
+        None,
+        description="Optional ICD-10-CM chapter number or range filter, e.g. '4' or 'E00-E89'",
+    )
+    section: str | None = Field(
+        None,
+        description="Optional ICD-10-CM section range filter, e.g. 'E08-E13'",
+    )
+    billable_only: bool | None = Field(
+        None,
+        description="Filter to leaf billable codes/stems (True) or category headers (False)",
+    )
+    has_7th_char: bool | None = Field(
+        None,
+        description="Filter to codes requiring a 7th-character extension (True) or not (False)",
+    )
+    rerank: bool = Field(
+        DEFAULT_RERANK,
+        description="Whether to apply optional Qwen3-Reranker-0.6B second-stage reranking",
+    )
+    rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
+                                   ge=1,
+                                   le=120,
+                                   description="Candidate pool size for reranker")
+    embed_model: str | None = Field(
+        None,
+        description="Optional embedding model ID selecting a specific built USearch DB",
+    )
+
+
 class QueryResponse(BaseModel):
     terminology: str
     query: str
@@ -100,10 +133,11 @@ def create_app(
         yield
 
     application = FastAPI(
-        title="SNOMED-CT & LOINC Bilingual Knowledge Database API",
-        version="0.1.0",
-        description=("Bilingual (English + Traditional Chinese) hybrid vector + FTS5 + graph "
-                     "retrieval API for SNOMED CT (2023-01-31) and LOINC (2.83)."),
+        title="SNOMED-CT, LOINC & ICD-10-CM Bilingual Knowledge Database API",
+        version="0.2.0",
+        description=(
+            "Bilingual (English + Traditional Chinese) hybrid vector + FTS5 + graph/hierarchy "
+            "retrieval API for SNOMED CT (2023-01-31), LOINC (2.83), and ICD-10-CM (FY 2027)."),
         lifespan=lifespan,
     )
     if client is not None:
@@ -129,6 +163,8 @@ def create_app(
                 db.snomed.sqlite_path.exists() and db.snomed.vectors.index_path.exists(),
             "loinc_ready":
                 db.loinc.sqlite_path.exists() and db.loinc.vectors.index_path.exists(),
+            "icd10cm_ready":
+                db.icd10cm.sqlite_path.exists() and db.icd10cm.vectors.index_path.exists(),
             "available_models":
                 db.available_models(),
         }
@@ -140,8 +176,9 @@ def create_app(
     @application.get("/api/v1/stats")
     def stats(db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
         return {
-            "snomed": db.snomed.stats(),
-            "loinc": db.loinc.stats(),
+            "snomed": db.snomed.stats() if db.snomed.sqlite_path.exists() else None,
+            "loinc": db.loinc.stats() if db.loinc.sqlite_path.exists() else None,
+            "icd10cm": db.icd10cm.stats() if db.icd10cm.sqlite_path.exists() else None,
         }
 
     @application.post("/api/v1/snomed/query", response_model=QueryResponse)
@@ -203,13 +240,47 @@ def create_app(
             results=results,
         )
 
-    # Convenience aliases matching /snomed/query and /loinc/query
+    # Convenience aliases matching /snomed/query, /loinc/query, and /icd10cm/query
     application.add_api_route("/snomed/query",
                               query_snomed,
                               methods=["POST"],
                               response_model=QueryResponse)
     application.add_api_route("/loinc/query",
                               query_loinc,
+                              methods=["POST"],
+                              response_model=QueryResponse)
+
+    @application.post("/api/v1/icd10cm/query", response_model=QueryResponse)
+    def query_icd10cm(
+        req: Icd10cmQueryRequest, db: KnowledgeDBClient = Depends(get_client)) -> QueryResponse:
+        if not req.text.strip():
+            raise HTTPException(status_code=422, detail="text must not be blank")
+        try:
+            results = db.query_icd10cm(
+                text=req.text,
+                k=req.k,
+                chapter=req.chapter,
+                section=req.section,
+                billable_only=req.billable_only,
+                has_7th_char=req.has_7th_char,
+                rerank=req.rerank,
+                rerank_candidates=req.rerank_candidates,
+                embed_model=req.embed_model,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return QueryResponse(
+            terminology="ICD-10-CM",
+            query=req.text,
+            k=req.k,
+            reranked=req.rerank,
+            embed_model=req.embed_model or db.embed_model_id,
+            count=len(results),
+            results=results,
+        )
+
+    application.add_api_route("/icd10cm/query",
+                              query_icd10cm,
                               methods=["POST"],
                               response_model=QueryResponse)
 
@@ -273,6 +344,53 @@ def create_app(
     ) -> dict[str, Any]:
         matches = db.loinc.lookup_by_snomed(sctid, limit=limit)
         return {"snomed_id": sctid, "count": len(matches), "results": matches}
+
+    @application.get("/api/v1/icd10cm/codes/{code}")
+    def get_icd10cm_code(code: str, db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
+        code_info = db.icd10cm.get_code(code)
+        if code_info is None:
+            raise HTTPException(status_code=404, detail=f"ICD-10-CM code {code!r} not found")
+        return code_info
+
+    @application.get("/api/v1/icd10cm/codes/{code}/hierarchy")
+    def get_icd10cm_hierarchy(
+            code: str,
+            direction: str = Query("both", pattern="^(ancestors|descendants|both)$"),
+            max_depth: int = Query(3, ge=1, le=6),
+            limit: int = Query(50, ge=1, le=200),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        hier = db.icd10cm.get_hierarchy(code, direction=direction, max_depth=max_depth, limit=limit)
+        if hier is None:
+            raise HTTPException(status_code=404, detail=f"ICD-10-CM code {code!r} not found")
+        return hier
+
+    @application.get("/api/v1/icd10cm/conversion/{code}")
+    def lookup_icd10cm_conversion(
+        code: str, db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
+        return db.icd10cm.lookup_conversion(code)
+
+    @application.get("/api/v1/icd10cm/drugs")
+    def search_icd10cm_drugs(
+            q: str = Query(..., min_length=1, description="Substance name or T-code"),
+            limit: int = Query(25, ge=1, le=100),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        if not q.strip():
+            raise HTTPException(status_code=422, detail="q must not be blank")
+        results = db.icd10cm.search_drugs(q, limit=limit)
+        return {"query": q, "count": len(results), "results": results}
+
+    @application.get("/api/v1/icd10cm/neoplasms")
+    def search_icd10cm_neoplasms(
+            q: str = Query(..., min_length=1, description="Anatomical site or C/D code"),
+            limit: int = Query(25, ge=1, le=100),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        if not q.strip():
+            raise HTTPException(status_code=422, detail="q must not be blank")
+        results = db.icd10cm.search_neoplasms(q, limit=limit)
+        return {"query": q, "count": len(results), "results": results}
 
     return application
 

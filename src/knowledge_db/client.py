@@ -1,4 +1,4 @@
-"""Importable Python client coordinating SNOMED-CT and LOINC knowledge databases."""
+"""Importable Python client coordinating SNOMED-CT, LOINC, and ICD-10-CM knowledge databases."""
 
 from __future__ import annotations
 
@@ -11,18 +11,20 @@ from knowledge_db.config import (
     DEFAULT_RERANK_CANDIDATES,
     DEFAULT_TOP_K,
     EMBED_MODEL_ID,
+    ICD10CM_SQLITE_PATH,
     LOINC_SQLITE_PATH,
     SNOMED_SQLITE_PATH,
     discover_vector_dbs,
     resolve_vector_paths,
 )
 from knowledge_db.embeddings import Qwen3Reranker, create_embedder
+from knowledge_db.icd10cm.service import Icd10cmService
 from knowledge_db.loinc.service import LoincService
 from knowledge_db.snomed.service import SnomedService
 
 
 class KnowledgeDBClient:
-    """Unified high-level Python client coordinating SNOMED-CT and LOINC knowledge databases."""
+    """Unified high-level Python client for SNOMED-CT, LOINC, and ICD-10-CM knowledge DBs."""
 
     def __init__(
         self,
@@ -36,6 +38,9 @@ class KnowledgeDBClient:
         embedder: object | None = None,
         reranker: object | None = None,
         embedder_factory: Callable[[str], object] | None = None,
+        icd10cm_sqlite_path: pathlib.Path = ICD10CM_SQLITE_PATH,
+        icd10cm_usearch_path: pathlib.Path | None = None,
+        icd10cm_vectors_path: pathlib.Path | None = None,
     ) -> None:
         self.embed_model_id = str(embed_model or getattr(embedder, "model_id", None) or
                                   EMBED_MODEL_ID)
@@ -54,6 +59,12 @@ class KnowledgeDBClient:
             "loinc",
             model_id=self.embed_model_id,
             db_dir=loinc_sqlite_path.parent,
+            for_build=False,
+        )
+        def_icd10cm_usearch, def_icd10cm_vectors = resolve_vector_paths(
+            "icd10cm",
+            model_id=self.embed_model_id,
+            db_dir=icd10cm_sqlite_path.parent,
             for_build=False,
         )
 
@@ -75,22 +86,38 @@ class KnowledgeDBClient:
             embedder=self.embedder,
             reranker=self.reranker,
         )
+        self.icd10cm = Icd10cmService(
+            sqlite_path=icd10cm_sqlite_path,
+            usearch_path=icd10cm_usearch_path
+            if icd10cm_usearch_path is not None else def_icd10cm_usearch,
+            vectors_path=icd10cm_vectors_path
+            if icd10cm_vectors_path is not None else def_icd10cm_vectors,
+            snomed_sqlite_path=snomed_sqlite_path,
+            embedder=self.embedder,
+            reranker=self.reranker,
+        )
         self._lock = threading.Lock()
-        self._model_bundles: dict[str, tuple[object, SnomedService, LoincService]] = {
-            self.embed_model_id: (self.embedder, self.snomed, self.loinc),
-        }
+        self._model_bundles: dict[str,
+                                  tuple[object, SnomedService, LoincService, Icd10cmService]] = {
+                                      self.embed_model_id:
+                                          (self.embedder, self.snomed, self.loinc, self.icd10cm),
+                                  }
 
     def _get_service_for_model(
         self,
         terminology: str,
         embed_model: str | None = None,
-    ) -> tuple[str, SnomedService | LoincService]:
+    ) -> tuple[str, SnomedService | LoincService | Icd10cmService]:
         target_model = embed_model or self.embed_model_id
+        service_map = {
+            "snomed": self.snomed,
+            "loinc": self.loinc,
+            "icd10cm": self.icd10cm,
+        }
         if target_model == self.embed_model_id:
-            return target_model, (self.snomed if terminology == "snomed" else self.loinc)
+            return target_model, service_map[terminology]
 
-        db_dir = (self.snomed.sqlite_path.parent
-                  if terminology == "snomed" else self.loinc.sqlite_path.parent)
+        db_dir = service_map[terminology].sqlite_path.parent
         target_usearch, target_vectors = resolve_vector_paths(
             terminology,
             model_id=target_model,
@@ -119,6 +146,12 @@ class KnowledgeDBClient:
                     db_dir=self.loinc.sqlite_path.parent,
                     for_build=False,
                 )
+                i_usearch, i_vectors = resolve_vector_paths(
+                    "icd10cm",
+                    model_id=target_model,
+                    db_dir=self.icd10cm.sqlite_path.parent,
+                    for_build=False,
+                )
                 snomed_svc = SnomedService(
                     sqlite_path=self.snomed.sqlite_path,
                     usearch_path=s_usearch,
@@ -133,10 +166,19 @@ class KnowledgeDBClient:
                     embedder=model_embedder,
                     reranker=self.reranker,
                 )
-                bundle = (model_embedder, snomed_svc, loinc_svc)
+                icd10cm_svc = Icd10cmService(
+                    sqlite_path=self.icd10cm.sqlite_path,
+                    usearch_path=i_usearch,
+                    vectors_path=i_vectors,
+                    snomed_sqlite_path=self.snomed.sqlite_path,
+                    embedder=model_embedder,
+                    reranker=self.reranker,
+                )
+                bundle = (model_embedder, snomed_svc, loinc_svc, icd10cm_svc)
                 self._model_bundles[target_model] = bundle
 
-        return target_model, (bundle[1] if terminology == "snomed" else bundle[2])
+        idx_map = {"snomed": 1, "loinc": 2, "icd10cm": 3}
+        return target_model, bundle[idx_map[terminology]]
 
     def available_models(self) -> dict[str, Any]:
         """List available built vector databases per terminology."""
@@ -144,12 +186,17 @@ class KnowledgeDBClient:
             "default_embed_model": self.embed_model_id,
             "snomed": discover_vector_dbs("snomed", db_dir=self.snomed.sqlite_path.parent),
             "loinc": discover_vector_dbs("loinc", db_dir=self.loinc.sqlite_path.parent),
+            "icd10cm": discover_vector_dbs("icd10cm", db_dir=self.icd10cm.sqlite_path.parent),
         }
 
     def warmup(self, load_reranker: bool = DEFAULT_RERANK) -> None:
         """Eagerly load SQLite indexes, USearch maps, and neural models into memory."""
-        self.snomed._ensure_loaded()
-        self.loinc._ensure_loaded()
+        if self.snomed.sqlite_path.exists():
+            self.snomed._ensure_loaded()
+        if self.loinc.sqlite_path.exists():
+            self.loinc._ensure_loaded()
+        if self.icd10cm.sqlite_path.exists():
+            self.icd10cm._ensure_loaded()
         if hasattr(self.embedder, "load"):
             self.embedder.load()
         if load_reranker and hasattr(self.reranker, "load"):
@@ -201,6 +248,30 @@ class KnowledgeDBClient:
             scale_typ=scale_typ,
             system=system,
             exclude_third_party_copyright=exclude_third_party_copyright,
+            rerank=rerank,
+            rerank_candidates=rerank_candidates,
+        )
+
+    def query_icd10cm(
+        self,
+        text: str,
+        k: int = DEFAULT_TOP_K,
+        chapter: str | None = None,
+        section: str | None = None,
+        billable_only: bool | None = None,
+        has_7th_char: bool | None = None,
+        rerank: bool = DEFAULT_RERANK,
+        rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
+        embed_model: str | None = None,
+    ) -> list[dict[str, Any]]:
+        _, service = self._get_service_for_model("icd10cm", embed_model)
+        return service.query(  # type: ignore[union-attr]
+            text=text,
+            k=k,
+            chapter=chapter,
+            section=section,
+            billable_only=billable_only,
+            has_7th_char=has_7th_char,
             rerank=rerank,
             rerank_candidates=rerank_candidates,
         )

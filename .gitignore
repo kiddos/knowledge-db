@@ -15,6 +15,8 @@ LOINC/data/
 LOINC/db/
 SNOMED-CT/data/
 SNOMED-CT/db/
+ICD10-CM/data/
+ICD10-CM/db/
 *.sqlite
 *.sqlite.tmp
 *.usearch

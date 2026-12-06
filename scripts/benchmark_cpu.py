@@ -158,6 +158,11 @@ def run_cpu_benchmark(
         client.loinc._ensure_loaded()
         load_times_ms["loinc_db"] = round((time.perf_counter() - t0) * 1000.0, 1)
 
+    if "icd10cm" in targets:
+        t0 = time.perf_counter()
+        client.icd10cm._ensure_loaded()
+        load_times_ms["icd10cm_db"] = round((time.perf_counter() - t0) * 1000.0, 1)
+
     if hasattr(client.embedder, "load"):
         t0 = time.perf_counter()
         client.embedder.load()
@@ -174,6 +179,8 @@ def run_cpu_benchmark(
     client.snomed._reranker = timed_reranker
     client.loinc._embedder = timed_embedder
     client.loinc._reranker = timed_reranker
+    client.icd10cm._embedder = timed_embedder
+    client.icd10cm._reranker = timed_reranker
 
     rss_after_load_mb = _current_rss_mb()
     results_by_mode: dict[str, Any] = {}
@@ -187,7 +194,12 @@ def run_cpu_benchmark(
             if max_queries is not None and max_queries > 0:
                 domain_cases = domain_cases[:max_queries]
 
-            query_fn = client.query_snomed if domain == "snomed" else client.query_loinc
+            if domain == "snomed":
+                query_fn = client.query_snomed
+            elif domain == "loinc":
+                query_fn = client.query_loinc
+            else:
+                query_fn = client.query_icd10cm
 
             # Warmup queries (excluded from steady-state latency stats)
             warmup_latencies_ms: list[float] = []
@@ -252,8 +264,8 @@ def run_cpu_benchmark(
 
                         top_label = ""
                         if res:
-                            top_label = res[0].get("preferred_term") or res[0].get(
-                                "long_common_name", "")
+                            top_label = (res[0].get("preferred_term") or
+                                         res[0].get("long_common_name") or res[0].get("desc", ""))
                         details.append({
                             "id": case["id"],
                             "lang": case["lang"],
@@ -375,7 +387,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc"),
+        choices=("all", "snomed", "loinc", "icd10cm"),
         default="all",
         help="Which knowledge DB(s) to benchmark.",
     )
@@ -432,7 +444,7 @@ def main() -> None:
     if args.threads is not None and args.threads > 0:
         torch.set_num_threads(args.threads)
 
-    targets = ("snomed", "loinc") if args.target == "all" else (args.target,)
+    targets = ("snomed", "loinc", "icd10cm") if args.target == "all" else (args.target,)
     if args.mode == "no-rerank":
         modes: tuple[bool, ...] = (False,)
     elif args.mode == "rerank":

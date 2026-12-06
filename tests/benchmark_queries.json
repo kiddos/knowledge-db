@@ -662,5 +662,133 @@
       "query": "2160-0",
       "expected_any": ["2160-0"]
     }
+  ],
+  "icd10cm": [
+    {
+      "id": "icd10cm_dm2_en",
+      "lang": "en",
+      "query": "type 2 diabetes mellitus without complications",
+      "expected_any": ["E11.9"]
+    },
+    {
+      "id": "icd10cm_dm2_zh",
+      "lang": "zh-TW",
+      "query": "第二型糖尿病",
+      "expected_any": ["E11.9", "E11"]
+    },
+    {
+      "id": "icd10cm_ami_en",
+      "lang": "en",
+      "query": "acute myocardial infarction",
+      "expected_any": ["I21.9", "I21"]
+    },
+    {
+      "id": "icd10cm_ami_zh",
+      "lang": "zh-TW",
+      "query": "急性心肌梗塞",
+      "expected_any": ["I21.9", "I21"]
+    },
+    {
+      "id": "icd10cm_htn_zh",
+      "lang": "zh-TW",
+      "query": "原發性高血壓",
+      "expected_any": ["I10"]
+    },
+    {
+      "id": "icd10cm_pneumonia_zh",
+      "lang": "zh-TW",
+      "query": "肺炎",
+      "expected_any": ["J18.9"]
+    },
+    {
+      "id": "icd10cm_ckd_zh",
+      "lang": "zh-TW",
+      "query": "慢性腎臟病",
+      "expected_any": ["N18.9", "N18"]
+    },
+    {
+      "id": "icd10cm_asthma_zh",
+      "lang": "zh-TW",
+      "query": "氣喘",
+      "expected_any": ["J45.909", "J45.90"]
+    },
+    {
+      "id": "icd10cm_appendicitis_zh",
+      "lang": "zh-TW",
+      "query": "急性闌尾炎",
+      "expected_any": ["K35.80", "K35"]
+    },
+    {
+      "id": "icd10cm_stroke_zh",
+      "lang": "zh-TW",
+      "query": "腦梗塞 中風",
+      "expected_any": ["I63.9", "I63"]
+    },
+    {
+      "id": "icd10cm_chest_pain_zh",
+      "lang": "zh-TW",
+      "query": "胸痛",
+      "expected_any": ["R07.9"]
+    },
+    {
+      "id": "icd10cm_low_back_pain_zh",
+      "lang": "zh-TW",
+      "query": "下背痛",
+      "expected_any": ["M54.50", "M54.5"]
+    },
+    {
+      "id": "icd10cm_osa_en",
+      "lang": "en",
+      "query": "obstructive sleep apnea",
+      "expected_any": ["G47.33"]
+    },
+    {
+      "id": "icd10cm_depression_zh",
+      "lang": "zh-TW",
+      "query": "憂鬱症",
+      "expected_any": ["F32.A", "F32.9"]
+    },
+    {
+      "id": "icd10cm_covid_en",
+      "lang": "en",
+      "query": "COVID-19",
+      "expected_any": ["U07.1"]
+    },
+    {
+      "id": "icd10cm_breast_ca_zh",
+      "lang": "zh-TW",
+      "query": "女性乳癌 惡性腫瘤",
+      "expected_any": ["C50.919", "C50.91"]
+    },
+    {
+      "id": "icd10cm_aarskog_eponym_en",
+      "lang": "en",
+      "query": "Aarskog syndrome",
+      "expected_any": ["Q87.19"]
+    },
+    {
+      "id": "icd10cm_acetaminophen_poison_en",
+      "lang": "en",
+      "query": "acetaminophen accidental poisoning",
+      "expected_any": ["T39.1X1"]
+    },
+    {
+      "id": "icd10cm_skull_fracture_en",
+      "lang": "en",
+      "query": "fracture of vault of skull",
+      "expected_any": ["S02.0"]
+    },
+    {
+      "id": "icd10cm_exact_7chr_code",
+      "lang": "code",
+      "query": "S02.0XXA",
+      "expected_any": ["S02.0"]
+    },
+    {
+      "id": "icd10cm_exact_dotless_code",
+      "lang": "code",
+      "query": "E119",
+      "expected_any": ["E11.9"]
+    }
   ]
 }

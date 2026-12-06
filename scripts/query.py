@@ -18,8 +18,10 @@ from knowledge_db.config import DEFAULT_RERANK
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Query SNOMED-CT or LOINC top-k codes from the built knowledge DB.")
-    parser.add_argument("target", choices=("snomed", "loinc"), help="Terminology to query")
+        description="Query SNOMED-CT, LOINC, or ICD-10-CM top-k codes from the built knowledge DB.")
+    parser.add_argument("target",
+                        choices=("snomed", "loinc", "icd10cm"),
+                        help="Terminology to query")
     parser.add_argument("text", help="English or Traditional Chinese query text")
     parser.add_argument("-k", type=int, default=10, help="Number of results to return")
     rerank_group = parser.add_mutually_exclusive_group()
@@ -41,6 +43,12 @@ def main() -> None:
     parser.add_argument("--classtype", default=None, help="LOINC ClassType (1..4)")
     parser.add_argument("--loinc-class", default=None, help="LOINC CLASS (e.g. CHEM)")
     parser.add_argument("--scale", default=None, help="LOINC SCALE_TYP (e.g. Qn)")
+    parser.add_argument("--chapter", default=None, help="ICD-10-CM chapter (e.g. 4 or E00-E89)")
+    parser.add_argument("--section", default=None, help="ICD-10-CM section (e.g. E08-E13)")
+    parser.add_argument("--billable-only",
+                        action="store_true",
+                        default=None,
+                        help="ICD-10-CM filter to leaf billable codes/stems")
     parser.add_argument("--embed-model", default=None, help="Embedding model ID / vector DB")
     args = parser.parse_args()
 
@@ -53,13 +61,22 @@ def main() -> None:
             top_hierarchy=args.branch,
             rerank=args.rerank,
         )
-    else:
+    elif args.target == "loinc":
         results = client.query_loinc(
             text=args.text,
             k=args.k,
             classtype=args.classtype,
             loinc_class=args.loinc_class,
             scale_typ=args.scale,
+            rerank=args.rerank,
+        )
+    else:
+        results = client.query_icd10cm(
+            text=args.text,
+            k=args.k,
+            chapter=args.chapter,
+            section=args.section,
+            billable_only=args.billable_only,
             rerank=args.rerank,
         )
     print(json.dumps(results, indent=2, ensure_ascii=False))
