@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 import pathlib
-from typing import Any, Sequence
+import threading
+from typing import Any, Callable, Sequence
 
 from knowledge_db.config import (
     DEFAULT_RERANK,
     DEFAULT_RERANK_CANDIDATES,
     DEFAULT_TOP_K,
+    EMBED_MODEL_ID,
     LOINC_SQLITE_PATH,
-    LOINC_USEARCH_PATH,
-    LOINC_VECTORS_PATH,
     SNOMED_SQLITE_PATH,
-    SNOMED_USEARCH_PATH,
-    SNOMED_VECTORS_PATH,
+    discover_vector_dbs,
+    resolve_vector_paths,
 )
 from knowledge_db.embeddings import Qwen3Reranker, create_embedder
 from knowledge_db.loinc.service import LoincService
@@ -22,35 +22,129 @@ from knowledge_db.snomed.service import SnomedService
 
 
 class KnowledgeDBClient:
-    """Unified high-level Python client sharing a single GPU embedder & reranker."""
+    """Unified high-level Python client coordinating SNOMED-CT and LOINC knowledge databases."""
 
     def __init__(
         self,
         snomed_sqlite_path: pathlib.Path = SNOMED_SQLITE_PATH,
-        snomed_usearch_path: pathlib.Path = SNOMED_USEARCH_PATH,
-        snomed_vectors_path: pathlib.Path = SNOMED_VECTORS_PATH,
+        snomed_usearch_path: pathlib.Path | None = None,
+        snomed_vectors_path: pathlib.Path | None = None,
         loinc_sqlite_path: pathlib.Path = LOINC_SQLITE_PATH,
-        loinc_usearch_path: pathlib.Path = LOINC_USEARCH_PATH,
-        loinc_vectors_path: pathlib.Path = LOINC_VECTORS_PATH,
+        loinc_usearch_path: pathlib.Path | None = None,
+        loinc_vectors_path: pathlib.Path | None = None,
+        embed_model: str | None = None,
         embedder: object | None = None,
         reranker: object | None = None,
+        embedder_factory: Callable[[str], object] | None = None,
     ) -> None:
-        self.embedder = embedder if embedder is not None else create_embedder()
+        self.embed_model_id = str(embed_model or getattr(embedder, "model_id", None) or
+                                  EMBED_MODEL_ID)
+        self._embedder_factory = embedder_factory or (lambda m: create_embedder(model_id=m))
+        self.embedder = embedder if embedder is not None else self._embedder_factory(
+            self.embed_model_id)
         self.reranker = reranker if reranker is not None else Qwen3Reranker()
+
+        def_snomed_usearch, def_snomed_vectors = resolve_vector_paths(
+            "snomed",
+            model_id=self.embed_model_id,
+            db_dir=snomed_sqlite_path.parent,
+            for_build=False,
+        )
+        def_loinc_usearch, def_loinc_vectors = resolve_vector_paths(
+            "loinc",
+            model_id=self.embed_model_id,
+            db_dir=loinc_sqlite_path.parent,
+            for_build=False,
+        )
+
         self.snomed = SnomedService(
             sqlite_path=snomed_sqlite_path,
-            usearch_path=snomed_usearch_path,
-            vectors_path=snomed_vectors_path,
+            usearch_path=snomed_usearch_path
+            if snomed_usearch_path is not None else def_snomed_usearch,
+            vectors_path=snomed_vectors_path
+            if snomed_vectors_path is not None else def_snomed_vectors,
             embedder=self.embedder,
             reranker=self.reranker,
         )
         self.loinc = LoincService(
             sqlite_path=loinc_sqlite_path,
-            usearch_path=loinc_usearch_path,
-            vectors_path=loinc_vectors_path,
+            usearch_path=loinc_usearch_path
+            if loinc_usearch_path is not None else def_loinc_usearch,
+            vectors_path=loinc_vectors_path
+            if loinc_vectors_path is not None else def_loinc_vectors,
             embedder=self.embedder,
             reranker=self.reranker,
         )
+        self._lock = threading.Lock()
+        self._model_bundles: dict[str, tuple[object, SnomedService, LoincService]] = {
+            self.embed_model_id: (self.embedder, self.snomed, self.loinc),
+        }
+
+    def _get_service_for_model(
+        self,
+        terminology: str,
+        embed_model: str | None = None,
+    ) -> tuple[str, SnomedService | LoincService]:
+        target_model = embed_model or self.embed_model_id
+        if target_model == self.embed_model_id:
+            return target_model, (self.snomed if terminology == "snomed" else self.loinc)
+
+        db_dir = (self.snomed.sqlite_path.parent
+                  if terminology == "snomed" else self.loinc.sqlite_path.parent)
+        target_usearch, target_vectors = resolve_vector_paths(
+            terminology,
+            model_id=target_model,
+            db_dir=db_dir,
+            for_build=False,
+        )
+        if not target_usearch.exists() or not target_vectors.exists():
+            available = [d["model_id"] for d in discover_vector_dbs(terminology, db_dir=db_dir)]
+            raise FileNotFoundError(
+                f"No built {terminology.upper()} vector database for embed_model={target_model!r}. "
+                f"Available models: {available}")
+
+        with self._lock:
+            bundle = self._model_bundles.get(target_model)
+            if bundle is None:
+                model_embedder = self._embedder_factory(target_model)
+                s_usearch, s_vectors = resolve_vector_paths(
+                    "snomed",
+                    model_id=target_model,
+                    db_dir=self.snomed.sqlite_path.parent,
+                    for_build=False,
+                )
+                l_usearch, l_vectors = resolve_vector_paths(
+                    "loinc",
+                    model_id=target_model,
+                    db_dir=self.loinc.sqlite_path.parent,
+                    for_build=False,
+                )
+                snomed_svc = SnomedService(
+                    sqlite_path=self.snomed.sqlite_path,
+                    usearch_path=s_usearch,
+                    vectors_path=s_vectors,
+                    embedder=model_embedder,
+                    reranker=self.reranker,
+                )
+                loinc_svc = LoincService(
+                    sqlite_path=self.loinc.sqlite_path,
+                    usearch_path=l_usearch,
+                    vectors_path=l_vectors,
+                    embedder=model_embedder,
+                    reranker=self.reranker,
+                )
+                bundle = (model_embedder, snomed_svc, loinc_svc)
+                self._model_bundles[target_model] = bundle
+
+        return target_model, (bundle[1] if terminology == "snomed" else bundle[2])
+
+    def available_models(self) -> dict[str, Any]:
+        """List available built vector databases per terminology."""
+        return {
+            "default_embed_model": self.embed_model_id,
+            "snomed": discover_vector_dbs("snomed", db_dir=self.snomed.sqlite_path.parent),
+            "loinc": discover_vector_dbs("loinc", db_dir=self.loinc.sqlite_path.parent),
+        }
 
     def warmup(self, load_reranker: bool = DEFAULT_RERANK) -> None:
         """Eagerly load SQLite indexes, USearch maps, and neural models into memory."""
@@ -70,8 +164,10 @@ class KnowledgeDBClient:
         has_icd10: bool | None = None,
         rerank: bool = DEFAULT_RERANK,
         rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
+        embed_model: str | None = None,
     ) -> list[dict[str, Any]]:
-        return self.snomed.query(
+        _, service = self._get_service_for_model("snomed", embed_model)
+        return service.query(  # type: ignore[union-attr]
             text=text,
             k=k,
             semantic_tag=semantic_tag,
@@ -93,8 +189,10 @@ class KnowledgeDBClient:
         exclude_third_party_copyright: bool = False,
         rerank: bool = DEFAULT_RERANK,
         rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
+        embed_model: str | None = None,
     ) -> list[dict[str, Any]]:
-        return self.loinc.query(
+        _, service = self._get_service_for_model("loinc", embed_model)
+        return service.query(  # type: ignore[union-attr]
             text=text,
             k=k,
             statuses=statuses,

@@ -25,9 +25,14 @@ def main() -> None:
         action="store_true",
         help="Preload SQLite, USearch, and default embedding model on startup",
     )
+    parser.add_argument(
+        "--embed-model",
+        default=None,
+        help="Default embedding model ID / vector DB to serve",
+    )
     args = parser.parse_args()
 
-    application = create_app(warmup_on_startup=args.warmup)
+    application = create_app(warmup_on_startup=args.warmup, embed_model=args.embed_model)
     uvicorn.run(application, host=args.host, port=args.port)
 
 

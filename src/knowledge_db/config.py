@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
+import re
+from typing import Any
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 
@@ -23,7 +26,8 @@ LOINC_IDS_PATH = LOINC_DB_DIR / "loinc_2.83.ids.json"
 
 MODELS_DIR = pathlib.Path(os.environ.get("KNOWLEDGE_DB_MODELS_DIR", str(ROOT_DIR / "models")))
 
-EMBED_MODEL_ID = os.environ.get("KNOWLEDGE_DB_EMBED_MODEL", "Alibaba-NLP/gte-multilingual-base")
+DEFAULT_EMBED_MODEL_ID = "Alibaba-NLP/gte-multilingual-base"
+EMBED_MODEL_ID = os.environ.get("KNOWLEDGE_DB_EMBED_MODEL", DEFAULT_EMBED_MODEL_ID)
 ONNX_EMBED_MODEL_ID = os.environ.get("KNOWLEDGE_DB_ONNX_EMBED_MODEL",
                                      "onnx-community/gte-multilingual-base")
 ONNX_EMBED_FILE = os.environ.get("KNOWLEDGE_DB_ONNX_EMBED_FILE", "onnx/model.onnx")
@@ -49,3 +53,101 @@ LOINC_RERANK_INSTRUCTION = (
     "Determine whether the LOINC term accurately matches the clinical laboratory test, "
     "measurement, specimen, property, or panel requested in the query "
     "(supporting English and Traditional Chinese).")
+
+_TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
+    "snomed": ("snomed_20230131", SNOMED_DB_DIR),
+    "loinc": ("loinc_2.83", LOINC_DB_DIR),
+}
+
+
+def embed_model_slug(model_id: str) -> str:
+    """Convert an embedding model identifier into a filesystem-safe slug."""
+    cleaned = model_id.strip().replace("/", "__").replace("\\", "__")
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", cleaned).strip("_") or "default"
+
+
+def vector_meta_path(usearch_path: pathlib.Path) -> pathlib.Path:
+    """Return the metadata JSON path paired with a USearch index file."""
+    return usearch_path.with_suffix(".meta.json")
+
+
+def resolve_vector_paths(
+    terminology: str,
+    model_id: str | None = None,
+    db_dir: pathlib.Path | None = None,
+    for_build: bool = False,
+) -> tuple[pathlib.Path, pathlib.Path]:
+    """Resolve (usearch_path, vectors_path) for a terminology and embedding model."""
+    key = terminology.lower()
+    if key not in _TERMINOLOGY_DB_DEFAULTS:
+        raise ValueError(f"Unsupported terminology: {terminology!r}")
+    prefix, default_dir = _TERMINOLOGY_DB_DEFAULTS[key]
+    base_dir = db_dir if db_dir is not None else default_dir
+    eff_model = model_id or EMBED_MODEL_ID
+    slug = embed_model_slug(eff_model)
+
+    model_usearch = base_dir / f"{prefix}.{slug}.usearch"
+    model_vectors = base_dir / f"{prefix}.{slug}.vectors.f16.npy"
+    if for_build:
+        return model_usearch, model_vectors
+
+    if model_usearch.exists() and model_vectors.exists():
+        return model_usearch, model_vectors
+
+    legacy_usearch = base_dir / f"{prefix}.usearch"
+    legacy_vectors = base_dir / f"{prefix}.vectors.f16.npy"
+    if eff_model == DEFAULT_EMBED_MODEL_ID and legacy_usearch.exists() and legacy_vectors.exists():
+        return legacy_usearch, legacy_vectors
+
+    return model_usearch, model_vectors
+
+
+def discover_vector_dbs(
+    terminology: str,
+    db_dir: pathlib.Path | None = None,
+) -> list[dict[str, Any]]:
+    """Discover all built USearch vector databases available for a terminology."""
+    key = terminology.lower()
+    if key not in _TERMINOLOGY_DB_DEFAULTS:
+        raise ValueError(f"Unsupported terminology: {terminology!r}")
+    prefix, default_dir = _TERMINOLOGY_DB_DEFAULTS[key]
+    base_dir = db_dir if db_dir is not None else default_dir
+    if not base_dir.exists():
+        return []
+
+    by_model: dict[str, dict[str, Any]] = {}
+    for usearch_path in sorted(base_dir.glob(f"{prefix}*.usearch")):
+        vectors_path = usearch_path.with_suffix(".vectors.f16.npy")
+        if not vectors_path.exists():
+            continue
+
+        is_legacy = usearch_path.name == f"{prefix}.usearch"
+        if is_legacy:
+            model_id = DEFAULT_EMBED_MODEL_ID
+            meta: dict[str, Any] = {}
+        elif usearch_path.name.startswith(f"{prefix}.") and usearch_path.name.endswith(".usearch"):
+            slug = usearch_path.name[len(prefix) + 1:-len(".usearch")]
+            meta_path = vector_meta_path(usearch_path)
+            meta = {}
+            if meta_path.exists():
+                try:
+                    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    meta = {}
+            model_id = str(meta.get("model_id") or slug.replace("__", "/"))
+        else:
+            continue
+
+        entry: dict[str, Any] = {
+            "model_id": model_id,
+            "usearch_path": str(usearch_path),
+            "vectors_path": str(vectors_path),
+            "ndim": meta.get("ndim"),
+            "count": meta.get("count"),
+            "legacy": is_legacy,
+        }
+        # Prefer model-specific suffixed DB over legacy unsuffixed DB for the same model_id.
+        if model_id not in by_model or (by_model[model_id]["legacy"] and not is_legacy):
+            by_model[model_id] = entry
+
+    return list(by_model.values())

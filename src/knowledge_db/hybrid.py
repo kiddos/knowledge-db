@@ -12,7 +12,13 @@ from typing import AbstractSet, Callable, Iterable, Sequence
 import numpy as np
 from usearch.index import Index
 
-from knowledge_db.config import EMBED_DIM, RRF_K
+from knowledge_db.config import (
+    EMBED_DIM,
+    EMBED_MODEL_ID,
+    RRF_K,
+    resolve_vector_paths,
+    vector_meta_path,
+)
 from knowledge_db.text_utils import (
     expand_query_variants,
     extract_query_fts_tokens,
@@ -60,6 +66,8 @@ class VectorStore:
         # USearch restore() resets expansion_search to default (64); keep HNSW recall high.
         self._index.expansion_search = 384
         self._vectors = np.load(str(self.vectors_path), mmap_mode="r")
+        if self._vectors.ndim == 2:
+            self.ndim = int(self._vectors.shape[1])
 
     @property
     def size(self) -> int:
@@ -157,7 +165,7 @@ class VectorStore:
 def build_usearch_index(
     vectors_path: pathlib.Path,
     out_index_path: pathlib.Path,
-    ndim: int = EMBED_DIM,
+    ndim: int | None = None,
     connectivity: int = 32,
     expansion_add: int = 256,
     expansion_search: int = 192,
@@ -166,8 +174,9 @@ def build_usearch_index(
     """Build and save a float16 cosine/inner-product USearch HNSW index."""
     vectors = np.load(str(vectors_path), mmap_mode="r")
     total = int(vectors.shape[0])
+    eff_ndim = int(vectors.shape[1]) if ndim is None else ndim
     index = Index(
-        ndim=ndim,
+        ndim=eff_ndim,
         metric="ip",
         dtype="f16",
         connectivity=connectivity,
@@ -188,7 +197,7 @@ def encode_corpus_to_memmap(
     docs: Sequence[str],
     vectors_path: pathlib.Path,
     embedder: object,
-    ndim: int = EMBED_DIM,
+    ndim: int | None = None,
     chunk_size: int = 4096,
     batch_size: int = 64,
     label: str = "corpus",
@@ -198,11 +207,12 @@ def encode_corpus_to_memmap(
     vectors_path.parent.mkdir(parents=True, exist_ok=True)
     ckpt_path = vectors_path.with_suffix(".ckpt.json")
     model_id = getattr(embedder, "model_id", "unknown")
+    eff_ndim = int(getattr(embedder, "dim", EMBED_DIM)) if ndim is None else ndim
 
     start_idx = 0
     if vectors_path.exists() and ckpt_path.exists():
         ckpt = json.loads(ckpt_path.read_text(encoding="utf-8"))
-        if (ckpt.get("total") == total and ckpt.get("ndim") == ndim and
+        if (ckpt.get("total") == total and ckpt.get("ndim") == eff_ndim and
                 ckpt.get("model_id") == model_id):
             start_idx = int(ckpt.get("completed", 0))
             print(f"[{label}] Resuming embedding from {start_idx:,}/{total:,}")
@@ -213,7 +223,7 @@ def encode_corpus_to_memmap(
     mmap = np.lib.format.open_memmap(str(vectors_path),
                                      mode=mode,
                                      dtype=np.float16,
-                                     shape=(total, ndim))
+                                     shape=(total, eff_ndim))
 
     t0 = time.monotonic()
     encode_fn = getattr(embedder, "encode_passages", None) or embedder.encode
@@ -230,7 +240,7 @@ def encode_corpus_to_memmap(
         ckpt_path.write_text(
             json.dumps({
                 "total": total,
-                "ndim": ndim,
+                "ndim": eff_ndim,
                 "model_id": model_id,
                 "completed": chunk_end,
             }),
@@ -249,6 +259,65 @@ def encode_corpus_to_memmap(
     del mmap
     if ckpt_path.exists():
         ckpt_path.unlink()
+
+
+def build_corpus_vectors(
+    terminology: str,
+    sqlite_path: pathlib.Path,
+    summary_table: str,
+    label: str,
+    vectors_path: pathlib.Path | None = None,
+    usearch_path: pathlib.Path | None = None,
+    embedder: object | None = None,
+    embed_model: str | None = None,
+    batch_size: int = 64,
+    chunk_size: int = 4096,
+) -> int:
+    """Encode summary_table search_doc rows into model-specific float16 memmap + USearch HNSW."""
+    from knowledge_db.embeddings import create_embedder
+
+    conn = sqlite3.connect(sqlite_path)
+    try:
+        rows = conn.execute(f"SELECT search_doc FROM {summary_table} ORDER BY vec_idx").fetchall()
+    finally:
+        conn.close()
+
+    docs = [r[0] for r in rows]
+    model = embedder if embedder is not None else create_embedder(
+        model_id=embed_model or EMBED_MODEL_ID)
+    model_id = str(getattr(model, "model_id", embed_model or EMBED_MODEL_ID))
+    ndim = int(getattr(model, "dim", EMBED_DIM))
+
+    resolved_usearch, resolved_vectors = resolve_vector_paths(
+        terminology,
+        model_id=model_id,
+        db_dir=sqlite_path.parent,
+        for_build=True,
+    )
+    eff_vectors_path = vectors_path if vectors_path is not None else resolved_vectors
+    eff_usearch_path = usearch_path if usearch_path is not None else resolved_usearch
+
+    encode_corpus_to_memmap(
+        docs=docs,
+        vectors_path=eff_vectors_path,
+        embedder=model,
+        ndim=ndim,
+        chunk_size=chunk_size,
+        batch_size=batch_size,
+        label=label,
+    )
+    print(f"[{label}] Building USearch HNSW index...", flush=True)
+    total = build_usearch_index(eff_vectors_path, eff_usearch_path, ndim=ndim)
+    vector_meta_path(eff_usearch_path).write_text(
+        json.dumps({
+            "model_id": model_id,
+            "ndim": ndim,
+            "count": total
+        }, indent=2),
+        encoding="utf-8",
+    )
+    print(f"[{label}] Saved USearch index with {total:,} vectors to {eff_usearch_path}")
+    return total
 
 
 def run_fts_search(

@@ -36,6 +36,10 @@ class SnomedQueryRequest(BaseModel):
                                    ge=1,
                                    le=120,
                                    description="Candidate pool size for reranker")
+    embed_model: str | None = Field(
+        None,
+        description="Optional embedding model ID selecting a specific built USearch DB",
+    )
 
 
 class LoincQueryRequest(BaseModel):
@@ -63,6 +67,10 @@ class LoincQueryRequest(BaseModel):
                                    ge=1,
                                    le=120,
                                    description="Candidate pool size for reranker")
+    embed_model: str | None = Field(
+        None,
+        description="Optional embedding model ID selecting a specific built USearch DB",
+    )
 
 
 class QueryResponse(BaseModel):
@@ -70,6 +78,7 @@ class QueryResponse(BaseModel):
     query: str
     k: int
     reranked: bool
+    embed_model: str
     count: int
     results: list[dict[str, Any]]
 
@@ -77,13 +86,15 @@ class QueryResponse(BaseModel):
 def create_app(
     client: KnowledgeDBClient | None = None,
     warmup_on_startup: bool = False,
+    embed_model: str | None = None,
 ) -> FastAPI:
     """Create a FastAPI application wired to a KnowledgeDBClient."""
 
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
         if getattr(app_instance.state, "client", None) is None:
-            app_instance.state.client = client if client is not None else KnowledgeDBClient()
+            app_instance.state.client = (client if client is not None else KnowledgeDBClient(
+                embed_model=embed_model))
         if warmup_on_startup:
             app_instance.state.client.warmup()
         yield
@@ -101,7 +112,7 @@ def create_app(
     def get_client() -> KnowledgeDBClient:
         c = getattr(application.state, "client", None)
         if c is None:
-            c = KnowledgeDBClient()
+            c = KnowledgeDBClient(embed_model=embed_model)
             application.state.client = c
         return c
 
@@ -111,14 +122,20 @@ def create_app(
             "status":
                 "ok",
             "embed_model":
-                EMBED_MODEL_ID,
+                db.embed_model_id or EMBED_MODEL_ID,
             "rerank_model":
                 RERANK_MODEL_ID,
             "snomed_ready":
                 db.snomed.sqlite_path.exists() and db.snomed.vectors.index_path.exists(),
             "loinc_ready":
                 db.loinc.sqlite_path.exists() and db.loinc.vectors.index_path.exists(),
+            "available_models":
+                db.available_models(),
         }
+
+    @application.get("/api/v1/models")
+    def list_models(db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
+        return db.available_models()
 
     @application.get("/api/v1/stats")
     def stats(db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
@@ -132,20 +149,25 @@ def create_app(
         req: SnomedQueryRequest, db: KnowledgeDBClient = Depends(get_client)) -> QueryResponse:
         if not req.text.strip():
             raise HTTPException(status_code=422, detail="text must not be blank")
-        results = db.query_snomed(
-            text=req.text,
-            k=req.k,
-            semantic_tag=req.semantic_tag,
-            top_hierarchy=req.top_hierarchy,
-            has_icd10=req.has_icd10,
-            rerank=req.rerank,
-            rerank_candidates=req.rerank_candidates,
-        )
+        try:
+            results = db.query_snomed(
+                text=req.text,
+                k=req.k,
+                semantic_tag=req.semantic_tag,
+                top_hierarchy=req.top_hierarchy,
+                has_icd10=req.has_icd10,
+                rerank=req.rerank,
+                rerank_candidates=req.rerank_candidates,
+                embed_model=req.embed_model,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         return QueryResponse(
             terminology="SNOMED-CT",
             query=req.text,
             k=req.k,
             reranked=req.rerank,
+            embed_model=req.embed_model or db.embed_model_id,
             count=len(results),
             results=results,
         )
@@ -155,23 +177,28 @@ def create_app(
         req: LoincQueryRequest, db: KnowledgeDBClient = Depends(get_client)) -> QueryResponse:
         if not req.text.strip():
             raise HTTPException(status_code=422, detail="text must not be blank")
-        results = db.query_loinc(
-            text=req.text,
-            k=req.k,
-            statuses=req.statuses,
-            classtype=req.classtype,
-            loinc_class=req.loinc_class,
-            scale_typ=req.scale_typ,
-            system=req.system,
-            exclude_third_party_copyright=req.exclude_third_party_copyright,
-            rerank=req.rerank,
-            rerank_candidates=req.rerank_candidates,
-        )
+        try:
+            results = db.query_loinc(
+                text=req.text,
+                k=req.k,
+                statuses=req.statuses,
+                classtype=req.classtype,
+                loinc_class=req.loinc_class,
+                scale_typ=req.scale_typ,
+                system=req.system,
+                exclude_third_party_copyright=req.exclude_third_party_copyright,
+                rerank=req.rerank,
+                rerank_candidates=req.rerank_candidates,
+                embed_model=req.embed_model,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         return QueryResponse(
             terminology="LOINC",
             query=req.text,
             k=req.k,
             reranked=req.rerank,
+            embed_model=req.embed_model or db.embed_model_id,
             count=len(results),
             results=results,
         )

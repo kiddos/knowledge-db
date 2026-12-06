@@ -11,6 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
+from knowledge_db.config import EMBED_MODEL_ID
 from knowledge_db.embeddings import create_embedder
 from knowledge_db.loinc.builder import build_loinc_sqlite, build_loinc_vectors
 from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vectors
@@ -37,6 +38,11 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=64, help="GPU embedding batch size")
     parser.add_argument("--chunk-size", type=int, default=4096, help="Checkpoint chunk size")
     parser.add_argument("--device", default=None, help="Torch device override (e.g. cuda, cpu)")
+    parser.add_argument(
+        "--embed-model",
+        default=None,
+        help=f"Embedding model ID for vector DB build (default: {EMBED_MODEL_ID})",
+    )
     args = parser.parse_args()
 
     if args.sqlite_only and args.vectors_only:
@@ -51,7 +57,10 @@ def main() -> None:
             build_snomed_sqlite()
 
     if not args.sqlite_only:
-        embedder = create_embedder(device=args.device)
+        embedder = create_embedder(
+            model_id=args.embed_model or EMBED_MODEL_ID,
+            device=args.device,
+        )
         if "loinc" in targets:
             build_loinc_vectors(
                 embedder=embedder,

@@ -506,3 +506,125 @@ def test_embedder_factory_and_configs() -> None:
 
     qwen_emb = create_embedder(model_id="Qwen/Qwen3-Embedding-0.6B", device="cpu")
     assert isinstance(qwen_emb, Qwen3Embedder)
+    assert qwen_emb.dim == 1024
+
+
+def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> None:
+    from knowledge_db.config import discover_vector_dbs
+
+    class ConfigurableFakeEmbedder:
+
+        def __init__(self, model_id: str, dim: int) -> None:
+            self.model_id = model_id
+            self.dim = dim
+
+        def encode(
+            self,
+            texts,
+            batch_size=64,
+            sort_by_length=True,
+            return_dtype=np.float16,
+        ):
+            vecs = np.zeros((len(texts), self.dim), dtype=np.float32)
+            for i, text in enumerate(texts):
+                low = text.lower()
+                for j, ch in enumerate(low):
+                    vecs[i, (ord(ch) + j) % self.dim] += 1.0
+                norm = np.linalg.norm(vecs[i])
+                if norm > 0:
+                    vecs[i] /= norm
+            return vecs.astype(return_dtype)
+
+        def encode_query(self, query: str, instruction: str = "") -> np.ndarray:
+            del instruction
+            return self.encode([query], return_dtype=np.float32)[0]
+
+    snomed_raw = _write_snomed_fixture(tmp_path / "snomed_raw")
+    loinc_raw = _write_loinc_fixture(tmp_path / "loinc_raw")
+    snomed_db_dir = tmp_path / "snomed_db"
+    loinc_db_dir = tmp_path / "loinc_db"
+    snomed_db_dir.mkdir(parents=True, exist_ok=True)
+    loinc_db_dir.mkdir(parents=True, exist_ok=True)
+
+    snomed_sqlite = snomed_db_dir / "snomed_20230131.sqlite"
+    loinc_sqlite = loinc_db_dir / "loinc_2.83.sqlite"
+    build_snomed_sqlite(data_dir=snomed_raw, sqlite_path=snomed_sqlite)
+    build_loinc_sqlite(data_dir=loinc_raw, sqlite_path=loinc_sqlite)
+
+    emb_a = ConfigurableFakeEmbedder("org/model-a", dim=64)
+    emb_b = ConfigurableFakeEmbedder("org/model-b", dim=128)
+    embedders = {"org/model-a": emb_a, "org/model-b": emb_b}
+
+    for emb in (emb_a, emb_b):
+        build_snomed_vectors(sqlite_path=snomed_sqlite, embedder=emb)
+        build_loinc_vectors(sqlite_path=loinc_sqlite, embedder=emb)
+
+    snomed_models = discover_vector_dbs("snomed", db_dir=snomed_db_dir)
+    loinc_models = discover_vector_dbs("loinc", db_dir=loinc_db_dir)
+    assert {
+        m["model_id"]: m["ndim"] for m in snomed_models
+    } == {
+        "org/model-a": 64,
+        "org/model-b": 128,
+    }
+    assert {
+        m["model_id"]: m["ndim"] for m in loinc_models
+    } == {
+        "org/model-a": 64,
+        "org/model-b": 128,
+    }
+
+    client = KnowledgeDBClient(
+        snomed_sqlite_path=snomed_sqlite,
+        loinc_sqlite_path=loinc_sqlite,
+        embed_model="org/model-a",
+        embedder=emb_a,
+        reranker=DeterministicFakeReranker(),
+        embedder_factory=lambda m: embedders[m],
+    )
+    app = create_app(client=client)
+    with TestClient(app) as tc:
+        models_resp = tc.get("/api/v1/models")
+        assert models_resp.status_code == 200
+        assert models_resp.json()["default_embed_model"] == "org/model-a"
+        assert len(models_resp.json()["snomed"]) == 2
+        assert len(models_resp.json()["loinc"]) == 2
+
+        r_default = tc.post("/api/v1/snomed/query", json={"text": "diabetes", "k": 2})
+        assert r_default.status_code == 200
+        assert r_default.json()["embed_model"] == "org/model-a"
+        assert r_default.json()["count"] >= 1
+
+        r_b = tc.post(
+            "/api/v1/snomed/query",
+            json={
+                "text": "diabetes",
+                "k": 2,
+                "embed_model": "org/model-b"
+            },
+        )
+        assert r_b.status_code == 200
+        assert r_b.json()["embed_model"] == "org/model-b"
+        assert r_b.json()["count"] >= 1
+
+        r_loinc_b = tc.post(
+            "/api/v1/loinc/query",
+            json={
+                "text": "糖化血紅蛋白",
+                "k": 2,
+                "embed_model": "org/model-b"
+            },
+        )
+        assert r_loinc_b.status_code == 200
+        assert r_loinc_b.json()["embed_model"] == "org/model-b"
+        assert r_loinc_b.json()["results"][0]["code"] == "4548-4"
+
+        r_missing = tc.post(
+            "/api/v1/snomed/query",
+            json={
+                "text": "diabetes",
+                "k": 2,
+                "embed_model": "org/nonexistent"
+            },
+        )
+        assert r_missing.status_code == 404

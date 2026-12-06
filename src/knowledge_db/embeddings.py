@@ -465,6 +465,8 @@ def create_embedder(
 class Qwen3Embedder:
     """Lazy-loadable wrapper around Qwen/Qwen3-Embedding-0.6B."""
 
+    dim: int = 1024
+
     def __init__(
         self,
         model_id: str = "Qwen/Qwen3-Embedding-0.6B",

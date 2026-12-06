@@ -13,10 +13,8 @@ import time
 from knowledge_db.config import (
     LOINC_DATA_DIR,
     LOINC_SQLITE_PATH,
-    LOINC_USEARCH_PATH,
-    LOINC_VECTORS_PATH,
 )
-from knowledge_db.hybrid import build_usearch_index, encode_corpus_to_memmap
+from knowledge_db.hybrid import build_corpus_vectors
 from knowledge_db.text_utils import to_traditional_tw, tokenize_for_fts_index
 
 IDENT_RE = re.compile(r"[^A-Za-z0-9_]")
@@ -513,32 +511,23 @@ def build_loinc_sqlite(
 
 def build_loinc_vectors(
     sqlite_path: pathlib.Path = LOINC_SQLITE_PATH,
-    vectors_path: pathlib.Path = LOINC_VECTORS_PATH,
-    usearch_path: pathlib.Path = LOINC_USEARCH_PATH,
+    vectors_path: pathlib.Path | None = None,
+    usearch_path: pathlib.Path | None = None,
     embedder: object | None = None,
+    embed_model: str | None = None,
     batch_size: int = 64,
     chunk_size: int = 4096,
 ) -> int:
     """Encode loinc_summary search_doc rows into float16 memmap + USearch HNSW."""
-    from knowledge_db.embeddings import create_embedder
-
-    conn = sqlite3.connect(sqlite_path)
-    try:
-        rows = conn.execute("SELECT search_doc FROM loinc_summary ORDER BY vec_idx").fetchall()
-    finally:
-        conn.close()
-
-    docs = [r[0] for r in rows]
-    model = embedder if embedder is not None else create_embedder()
-    encode_corpus_to_memmap(
-        docs=docs,
-        vectors_path=vectors_path,
-        embedder=model,
-        chunk_size=chunk_size,
-        batch_size=batch_size,
+    return build_corpus_vectors(
+        terminology="loinc",
+        sqlite_path=sqlite_path,
+        summary_table="loinc_summary",
         label="LOINC",
+        vectors_path=vectors_path,
+        usearch_path=usearch_path,
+        embedder=embedder,
+        embed_model=embed_model,
+        batch_size=batch_size,
+        chunk_size=chunk_size,
     )
-    print("[LOINC] Building USearch HNSW index...", flush=True)
-    total = build_usearch_index(vectors_path, usearch_path)
-    print(f"[LOINC] Saved USearch index with {total:,} vectors to {usearch_path}")
-    return total

@@ -109,11 +109,12 @@ def main() -> None:
     rerank_group.add_argument("--no-rerank", dest="rerank", action="store_false")
     parser.set_defaults(rerank=DEFAULT_RERANK)
     parser.add_argument("--out", type=pathlib.Path, default=None)
+    parser.add_argument("--embed-model", default=None, help="Embedding model ID / vector DB")
     args = parser.parse_args()
 
     targets = ("snomed", "loinc") if args.target == "all" else (args.target,)
     cases = json.loads(args.suite.read_text(encoding="utf-8"))
-    client = KnowledgeDBClient()
+    client = KnowledgeDBClient(embed_model=args.embed_model)
     report = evaluate_suite(client, cases, k=args.k, rerank=args.rerank, targets=targets)
 
     for domain, stats in report.items():

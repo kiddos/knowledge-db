@@ -41,9 +41,10 @@ def main() -> None:
     parser.add_argument("--classtype", default=None, help="LOINC ClassType (1..4)")
     parser.add_argument("--loinc-class", default=None, help="LOINC CLASS (e.g. CHEM)")
     parser.add_argument("--scale", default=None, help="LOINC SCALE_TYP (e.g. Qn)")
+    parser.add_argument("--embed-model", default=None, help="Embedding model ID / vector DB")
     args = parser.parse_args()
 
-    client = KnowledgeDBClient()
+    client = KnowledgeDBClient(embed_model=args.embed_model)
     if args.target == "snomed":
         results = client.query_snomed(
             text=args.text,
