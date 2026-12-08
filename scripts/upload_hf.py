@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Upload prepared SNOMED-CT, LOINC, and ICD-10-CM databases to Hugging Face Hub."""
+"""Upload prepared SNOMED-CT, LOINC, ICD-10-CM, and ICD-10-PCS databases to Hugging Face Hub."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ if str(ROOT / "src") not in sys.path:
 from knowledge_db.config import (
     EMBED_MODEL_ID,
     ICD10CM_SQLITE_PATH,
+    ICD10PCS_SQLITE_PATH,
     LOINC_SQLITE_PATH,
     SNOMED_SQLITE_PATH,
     discover_vector_dbs,
@@ -29,6 +30,7 @@ _SQLITE_PATHS: dict[str, pathlib.Path] = {
     "snomed": SNOMED_SQLITE_PATH,
     "loinc": LOINC_SQLITE_PATH,
     "icd10cm": ICD10CM_SQLITE_PATH,
+    "icd10pcs": ICD10PCS_SQLITE_PATH,
 }
 
 
@@ -95,7 +97,8 @@ def _format_size(num_bytes: int) -> str:
 def main() -> None:
     load_dotenv(ROOT / ".env")
     parser = argparse.ArgumentParser(
-        description="Upload prepared SNOMED-CT, LOINC, and ICD-10-CM databases to Hugging Face Hub."
+        description=
+        "Upload prepared SNOMED-CT, LOINC, ICD-10-CM, and ICD-10-PCS databases to Hugging Face Hub."
     )
     parser.add_argument(
         "repo_id",
@@ -105,7 +108,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs"),
         default="all",
         help="Which terminology database(s) to upload (default: all)",
     )
@@ -183,7 +186,7 @@ def main() -> None:
     if args.all_models and args.embed_model is not None:
         parser.error("--all-models and --embed-model cannot be used together")
 
-    targets = ("loinc", "snomed", "icd10cm") if args.target == "all" else (args.target,)
+    targets = ("loinc", "snomed", "icd10cm", "icd10pcs") if args.target == "all" else (args.target,)
     files = collect_db_files(
         targets=targets,
         embed_model=args.embed_model,

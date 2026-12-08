@@ -86,7 +86,7 @@ def find_snapshot_tables(data_dir: pathlib.Path = SNOMED_DATA_DIR) -> dict[str, 
     candidates = sorted(p for p in data_dir.iterdir() if p.is_dir() and (p / "Snapshot").is_dir())
     if not candidates:
         raise FileNotFoundError(f"No SNOMED CT RF2 release dir found in {data_dir}")
-    snapshot_dir = candidates[0] / "Snapshot"
+    snapshot_dir = candidates[-1] / "Snapshot"
     tables: dict[str, pathlib.Path] = {}
     for logical, (subdir, prefix) in TABLE_PATTERNS.items():
         folder = snapshot_dir / subdir

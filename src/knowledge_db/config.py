@@ -12,10 +12,10 @@ ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
 
 SNOMED_DATA_DIR = ROOT_DIR / "SNOMED-CT" / "data"
 SNOMED_DB_DIR = ROOT_DIR / "SNOMED-CT" / "db"
-SNOMED_SQLITE_PATH = SNOMED_DB_DIR / "snomed_20230131.sqlite"
-SNOMED_USEARCH_PATH = SNOMED_DB_DIR / "snomed_20230131.usearch"
-SNOMED_VECTORS_PATH = SNOMED_DB_DIR / "snomed_20230131.vectors.f16.npy"
-SNOMED_IDS_PATH = SNOMED_DB_DIR / "snomed_20230131.ids.npy"
+SNOMED_SQLITE_PATH = SNOMED_DB_DIR / "snomed_20261201.sqlite"
+SNOMED_USEARCH_PATH = SNOMED_DB_DIR / "snomed_20261201.usearch"
+SNOMED_VECTORS_PATH = SNOMED_DB_DIR / "snomed_20261201.vectors.f16.npy"
+SNOMED_IDS_PATH = SNOMED_DB_DIR / "snomed_20261201.ids.npy"
 
 LOINC_DATA_DIR = ROOT_DIR / "LOINC" / "data"
 LOINC_DB_DIR = ROOT_DIR / "LOINC" / "db"
@@ -43,7 +43,9 @@ EMBED_MODEL_ID = os.environ.get("KNOWLEDGE_DB_EMBED_MODEL", DEFAULT_EMBED_MODEL_
 ONNX_EMBED_MODEL_ID = os.environ.get("KNOWLEDGE_DB_ONNX_EMBED_MODEL",
                                      "onnx-community/gte-multilingual-base")
 ONNX_EMBED_FILE = os.environ.get("KNOWLEDGE_DB_ONNX_EMBED_FILE", "onnx/model.onnx")
-RERANK_MODEL_ID = os.environ.get("KNOWLEDGE_DB_RERANK_MODEL", "Qwen/Qwen3-Reranker-0.6B")
+DEFAULT_RERANK_MODEL_ID = "Qwen/Qwen3-Reranker-0.6B"
+RERANK_MODEL_ID = os.environ.get("KNOWLEDGE_DB_RERANK_MODEL", DEFAULT_RERANK_MODEL_ID)
+ONNX_RERANK_FILE = os.environ.get("KNOWLEDGE_DB_ONNX_RERANK_FILE", "")
 
 EMBED_DIM = 768
 DEFAULT_TOP_K = 10
@@ -82,7 +84,7 @@ ICD10PCS_RERANK_INSTRUCTION = (
     "user query (supporting English and Traditional Chinese).")
 
 _TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
-    "snomed": ("snomed_20230131", SNOMED_DB_DIR),
+    "snomed": ("snomed_20261201", SNOMED_DB_DIR),
     "loinc": ("loinc_2.83", LOINC_DB_DIR),
     "icd10cm": ("icd10cm_2027", ICD10CM_DB_DIR),
     "icd10pcs": ("icd10pcs_2027", ICD10PCS_DB_DIR),

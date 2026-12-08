@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download prepared SNOMED-CT, LOINC, and ICD-10-CM databases from Hugging Face Hub."""
+"""Download prepared SNOMED-CT, LOINC, ICD-10-CM, and ICD-10-PCS databases from Hugging Face Hub."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ if str(ROOT / "src") not in sys.path:
 from knowledge_db.config import (
     EMBED_MODEL_ID,
     ICD10CM_SQLITE_PATH,
+    ICD10PCS_SQLITE_PATH,
     LOINC_SQLITE_PATH,
     SNOMED_SQLITE_PATH,
     embed_model_slug,
@@ -35,16 +36,20 @@ _SQLITE_MAGIC = b"SQLite format 3\x00"
 _NUMPY_MAGIC = b"\x93NUMPY"
 _CHUNK_BYTES = 8 * 1024 * 1024
 
+_SQLITE_PATHS: dict[str, pathlib.Path] = {
+    "snomed": SNOMED_SQLITE_PATH,
+    "loinc": LOINC_SQLITE_PATH,
+    "icd10cm": ICD10CM_SQLITE_PATH,
+    "icd10pcs": ICD10PCS_SQLITE_PATH,
+}
+
 _SQLITE_REL_PATHS: dict[str, str] = {
-    "snomed": SNOMED_SQLITE_PATH.relative_to(ROOT).as_posix(),
-    "loinc": LOINC_SQLITE_PATH.relative_to(ROOT).as_posix(),
-    "icd10cm": ICD10CM_SQLITE_PATH.relative_to(ROOT).as_posix(),
+    key: path.relative_to(ROOT).as_posix() for key, path in _SQLITE_PATHS.items()
 }
 
 _DB_PREFIXES: dict[str, tuple[str, str]] = {
-    "snomed": ("SNOMED-CT/db", "snomed_20230131"),
-    "loinc": ("LOINC/db", "loinc_2.83"),
-    "icd10cm": ("ICD10-CM/db", "icd10cm_2027"),
+    key: (path.parent.relative_to(ROOT).as_posix(), path.stem)
+    for key, path in _SQLITE_PATHS.items()
 }
 
 
@@ -248,7 +253,7 @@ def main() -> None:
     load_dotenv(ROOT / ".env")
     parser = argparse.ArgumentParser(
         description=
-        "Download and verify prepared SNOMED-CT, LOINC, and ICD-10-CM databases from Hugging Face Hub."
+        "Download and verify prepared SNOMED-CT, LOINC, ICD-10-CM, and ICD-10-PCS databases from Hugging Face Hub."
     )
     parser.add_argument(
         "repo_id",
@@ -258,7 +263,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs"),
         default="all",
         help="Which terminology database(s) to download (default: all)",
     )
@@ -338,7 +343,7 @@ def main() -> None:
     if args.all_models and args.embed_model is not None:
         parser.error("--all-models and --embed-model cannot be used together")
 
-    targets = ("loinc", "snomed", "icd10cm") if args.target == "all" else (args.target,)
+    targets = ("loinc", "snomed", "icd10cm", "icd10pcs") if args.target == "all" else (args.target,)
     output_dir = args.output_dir.resolve()
 
     api = HfApi(token=args.token)
