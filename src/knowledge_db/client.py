@@ -14,11 +14,12 @@ from knowledge_db.config import (
     ICD10CM_SQLITE_PATH,
     ICD10PCS_SQLITE_PATH,
     LOINC_SQLITE_PATH,
+    RERANK_MODEL_ID,
     SNOMED_SQLITE_PATH,
     discover_vector_dbs,
     resolve_vector_paths,
 )
-from knowledge_db.embeddings import Qwen3Reranker, create_embedder
+from knowledge_db.embeddings import create_embedder, create_reranker
 from knowledge_db.icd10cm.service import Icd10cmService
 from knowledge_db.icd10pcs.service import Icd10pcsService
 from knowledge_db.loinc.service import LoincService
@@ -38,6 +39,7 @@ class KnowledgeDBClient:
         loinc_vectors_path: pathlib.Path | None = None,
         embed_model: str | None = None,
         embedder: object | None = None,
+        rerank_model: str | None = None,
         reranker: object | None = None,
         embedder_factory: Callable[[str], object] | None = None,
         icd10cm_sqlite_path: pathlib.Path = ICD10CM_SQLITE_PATH,
@@ -52,7 +54,10 @@ class KnowledgeDBClient:
         self._embedder_factory = embedder_factory or (lambda m: create_embedder(model_id=m))
         self.embedder = embedder if embedder is not None else self._embedder_factory(
             self.embed_model_id)
-        self.reranker = reranker if reranker is not None else Qwen3Reranker()
+        self.rerank_model_id = str(rerank_model or getattr(reranker, "model_id", None) or
+                                   RERANK_MODEL_ID)
+        self.reranker = (reranker if reranker is not None else create_reranker(
+            model_id=self.rerank_model_id))
 
         def_snomed_usearch, def_snomed_vectors = resolve_vector_paths(
             "snomed",
@@ -262,38 +267,6 @@ class KnowledgeDBClient:
             rerank_candidates=rerank_candidates,
         )
 
-    def query_icd10pcs(
-        self,
-        text: str,
-        k: int = DEFAULT_TOP_K,
-        section: str | None = None,
-        table: str | None = None,
-        body_system: str | None = None,
-        root_operation: str | None = None,
-        approach: str | None = None,
-        billable_only: bool | None = None,
-        new_tech_group: int | None = None,
-        is_addendum: bool | None = None,
-        rerank: bool = DEFAULT_RERANK,
-        rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
-        embed_model: str | None = None,
-    ) -> list[dict[str, Any]]:
-        _, service = self._get_service_for_model("icd10pcs", embed_model)
-        return service.query(  # type: ignore[union-attr]
-            text=text,
-            k=k,
-            section=section,
-            table=table,
-            body_system=body_system,
-            root_operation=root_operation,
-            approach=approach,
-            billable_only=billable_only,
-            new_tech_group=new_tech_group,
-            is_addendum=is_addendum,
-            rerank=rerank,
-            rerank_candidates=rerank_candidates,
-        )
-
     def query_loinc(
         self,
         text: str,
@@ -342,6 +315,38 @@ class KnowledgeDBClient:
             section=section,
             billable_only=billable_only,
             has_7th_char=has_7th_char,
+            rerank=rerank,
+            rerank_candidates=rerank_candidates,
+        )
+
+    def query_icd10pcs(
+        self,
+        text: str,
+        k: int = DEFAULT_TOP_K,
+        section: str | None = None,
+        table: str | None = None,
+        body_system: str | None = None,
+        root_operation: str | None = None,
+        approach: str | None = None,
+        billable_only: bool | None = None,
+        new_tech_group: int | None = None,
+        is_addendum: bool | None = None,
+        rerank: bool = DEFAULT_RERANK,
+        rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
+        embed_model: str | None = None,
+    ) -> list[dict[str, Any]]:
+        _, service = self._get_service_for_model("icd10pcs", embed_model)
+        return service.query(  # type: ignore[union-attr]
+            text=text,
+            k=k,
+            section=section,
+            table=table,
+            body_system=body_system,
+            root_operation=root_operation,
+            approach=approach,
+            billable_only=billable_only,
+            new_tech_group=new_tech_group,
+            is_addendum=is_addendum,
             rerank=rerank,
             rerank_candidates=rerank_candidates,
         )

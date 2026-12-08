@@ -121,9 +121,9 @@ class Icd10cmService:
 
     def _get_reranker(self) -> object:
         if self._reranker is None:
-            from knowledge_db.embeddings import Qwen3Reranker
+            from knowledge_db.embeddings import create_reranker
 
-            self._reranker = Qwen3Reranker()
+            self._reranker = create_reranker()
         return self._reranker
 
     def _resolve_chapter(self, conn: sqlite3.Connection, chapter: str | None) -> str | None:

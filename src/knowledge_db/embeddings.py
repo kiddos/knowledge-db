@@ -14,6 +14,7 @@ import torch.nn.functional as F
 from transformers import (
     AutoModel,
     AutoModelForCausalLM,
+    AutoModelForSequenceClassification,
     AutoTokenizer,
     XLMRobertaTokenizerFast,
 )
@@ -23,6 +24,7 @@ from knowledge_db.config import (
     MODELS_DIR,
     ONNX_EMBED_FILE,
     ONNX_EMBED_MODEL_ID,
+    ONNX_RERANK_FILE,
     RERANK_MODEL_ID,
 )
 
@@ -712,3 +714,255 @@ class Qwen3Reranker:
                 probs = F.log_softmax(pair_logits, dim=1)[:, 1].exp().tolist()
                 scores.extend(float(p) for p in probs)
         return scores
+
+
+_CROSS_ENCODER_ONNX_SPECS: dict[str, tuple[str, str]] = {
+    "alibaba-nlp/gte-multilingual-reranker-base": (
+        "onnx-community/gte-multilingual-reranker-base",
+        "onnx/model_int8.onnx",
+    ),
+    "jinaai/jina-reranker-v2-base-multilingual": (
+        "jinaai/jina-reranker-v2-base-multilingual",
+        "onnx/model_int8.onnx",
+    ),
+    "baai/bge-reranker-v2-m3": (
+        "onnx-community/bge-reranker-v2-m3-ONNX",
+        "onnx/model_int8.onnx",
+    ),
+    "cross-encoder/mmarco-mminilmv2-l12-h384-v1": (
+        "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1",
+        "onnx/model_quint8_avx2.onnx",
+    ),
+}
+
+
+def _logits_to_probs(logits: np.ndarray) -> list[float]:
+    arr = np.asarray(logits, dtype=np.float32)
+    if arr.ndim == 1:
+        return (1.0 / (1.0 + np.exp(-np.clip(arr, -60.0, 60.0)))).tolist()
+    if arr.shape[-1] == 1:
+        vec = arr[:, 0]
+        return (1.0 / (1.0 + np.exp(-np.clip(vec, -60.0, 60.0)))).tolist()
+    shifted = arr - np.max(arr, axis=-1, keepdims=True)
+    exp_arr = np.exp(shifted)
+    probs = exp_arr / np.sum(exp_arr, axis=-1, keepdims=True)
+    return probs[:, 1].tolist()
+
+
+class CrossEncoderReranker:
+    """Dual-backend (ONNX Runtime CPU / PyTorch GPU-or-CPU) cross-encoder reranker."""
+
+    def __init__(
+        self,
+        model_id: str = RERANK_MODEL_ID,
+        cache_dir: pathlib.Path = MODELS_DIR,
+        device: str | None = None,
+        backend: str = "auto",
+        onnx_model_id: str | None = None,
+        onnx_file: str | None = None,
+        num_threads: int | None = None,
+        max_length: int = 512,
+    ) -> None:
+        raw_model_id = model_id
+        parsed_onnx_file: str | None = None
+        if "::" in model_id:
+            raw_model_id, parsed_onnx_file = model_id.split("::", 1)
+
+        self.model_id = raw_model_id
+        spec = _CROSS_ENCODER_ONNX_SPECS.get(raw_model_id.lower())
+        self.onnx_model_id = onnx_model_id or (spec[0] if spec else raw_model_id)
+        self.onnx_file = (onnx_file or parsed_onnx_file or ONNX_RERANK_FILE or
+                          (spec[1] if spec else "onnx/model.onnx"))
+        self.cache_dir = cache_dir
+        self.device = resolve_device(device)
+
+        eff_backend = (os.environ.get("KNOWLEDGE_DB_RERANK_BACKEND", "auto")
+                       if backend == "auto" else backend).lower()
+        self._explicit_backend = eff_backend != "auto"
+        if eff_backend == "auto":
+            eff_backend = "onnx" if self.device.type == "cpu" else "torch"
+        if eff_backend not in {"onnx", "torch"}:
+            raise ValueError(f"Unsupported reranker backend: {eff_backend}")
+        self.backend = eff_backend
+        self.dtype: object = ("onnx" if self.backend == "onnx" else resolve_dtype(self.device))
+        self.num_threads = (num_threads if num_threads and num_threads > 0 else min(
+            4,
+            os.cpu_count() or 4))
+        self.max_length = max_length
+        self._tokenizer = None
+        self._model = None
+        self._ort_session = None
+        self._ort_input_names: set[str] = set()
+        self._ort_output_name: str = "logits"
+        self._lock = threading.Lock()
+
+    def load(self) -> None:
+        with self._lock:
+            if self._ort_session is not None or self._model is not None:
+                return
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            if self.backend == "onnx":
+                try:
+                    self._load_onnx()
+                    return
+                except Exception:
+                    if self._explicit_backend:
+                        raise
+                    self.backend = "torch"
+                    self.dtype = resolve_dtype(self.device)
+            self._load_torch()
+
+    def _load_onnx(self) -> None:
+        import onnxruntime as ort
+
+        model_path = pathlib.Path(self.onnx_model_id)
+        snap_dir: pathlib.Path | None = None
+        onnx_data_pattern = f"{self.onnx_file}*"
+        if model_path.exists():
+            snap_dir = model_path
+        else:
+            for local_only in (True, False):
+                try:
+                    resolved = pathlib.Path(
+                        snapshot_download(
+                            repo_id=self.onnx_model_id,
+                            cache_dir=str(self.cache_dir),
+                            allow_patterns=[
+                                "*.json",
+                                "*.txt",
+                                "*.model",
+                                "sentencepiece*",
+                                self.onnx_file,
+                                onnx_data_pattern,
+                            ],
+                            local_files_only=local_only,
+                        ))
+                    if not (resolved / self.onnx_file).exists():
+                        raise OSError(f"Missing {self.onnx_file} in {resolved}")
+                    snap_dir = resolved
+                    break
+                except OSError:
+                    if not local_only:
+                        raise
+
+        assert snap_dir is not None
+        self._tokenizer = AutoTokenizer.from_pretrained(
+            str(snap_dir),
+            padding_side="right",
+            local_files_only=True,
+            trust_remote_code=True,
+        )
+        opts = ort.SessionOptions()
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        opts.intra_op_num_threads = self.num_threads
+        opts.inter_op_num_threads = 1
+        self._ort_session = ort.InferenceSession(
+            str(snap_dir / self.onnx_file),
+            sess_options=opts,
+            providers=["CPUExecutionProvider"],
+        )
+        self._ort_input_names = {inp.name for inp in self._ort_session.get_inputs()}
+        outputs = self._ort_session.get_outputs()
+        self._ort_output_name = outputs[0].name if outputs else "logits"
+
+    def _load_torch(self) -> None:
+        for local_only in (True, False):
+            try:
+                self._tokenizer = AutoTokenizer.from_pretrained(
+                    self.model_id,
+                    padding_side="right",
+                    cache_dir=str(self.cache_dir),
+                    local_files_only=local_only,
+                    trust_remote_code=True,
+                )
+                self._model = AutoModelForSequenceClassification.from_pretrained(
+                    self.model_id,
+                    dtype=self.dtype,
+                    cache_dir=str(self.cache_dir),
+                    local_files_only=local_only,
+                    trust_remote_code=True,
+                ).to(self.device)
+                break
+            except OSError:
+                if not local_only:
+                    raise
+        assert self._model is not None and self._tokenizer is not None
+        self._model.eval()
+
+    @torch.inference_mode()
+    def score(
+        self,
+        query: str,
+        documents: Sequence[str],
+        instruction: str = "",
+        batch_size: int = 16,
+    ) -> list[float]:
+        del instruction  # Standard cross-encoders score (query, document) pairs directly.
+        if not documents:
+            return []
+        self.load()
+        assert self._tokenizer is not None
+
+        n = len(documents)
+        order = sorted(range(n), key=lambda i: len(documents[i])) if n > 1 else [0]
+        scores = [0.0] * n
+        with self._lock:
+            for start in range(0, n, batch_size):
+                batch_indices = order[start:start + batch_size]
+                batch_docs = [documents[i] for i in batch_indices]
+                batch_queries = [query] * len(batch_docs)
+                if self._ort_session is not None:
+                    encoded = self._tokenizer(
+                        batch_queries,
+                        batch_docs,
+                        padding=True,
+                        truncation=True,
+                        max_length=self.max_length,
+                        return_tensors="np",
+                    )
+                    feed = {
+                        k: np.asarray(v, dtype=np.int64)
+                        for k, v in encoded.items()
+                        if k in self._ort_input_names
+                    }
+                    if "token_type_ids" in self._ort_input_names and "token_type_ids" not in feed:
+                        feed["token_type_ids"] = np.zeros_like(feed["input_ids"], dtype=np.int64)
+                    logits = self._ort_session.run([self._ort_output_name], feed)[0]
+                    probs = _logits_to_probs(logits)
+                else:
+                    assert self._model is not None
+                    encoded = self._tokenizer(
+                        batch_queries,
+                        batch_docs,
+                        padding=True,
+                        truncation=True,
+                        max_length=self.max_length,
+                        return_tensors="pt",
+                    )
+                    encoded = {k: v.to(self.device) for k, v in encoded.items()}
+                    logits = self._model(**encoded).logits
+                    probs = _logits_to_probs(logits.detach().float().cpu().numpy())
+                for idx, p in zip(batch_indices, probs):
+                    scores[idx] = float(p)
+        return scores
+
+
+def create_reranker(
+    model_id: str = RERANK_MODEL_ID,
+    cache_dir: pathlib.Path = MODELS_DIR,
+    device: str | None = None,
+    num_threads: int | None = None,
+) -> Qwen3Reranker | CrossEncoderReranker:
+    """Instantiate the configured reranker model."""
+    if "qwen" in model_id.lower():
+        return Qwen3Reranker(
+            model_id=model_id,
+            cache_dir=cache_dir,
+            device=device,
+        )
+    return CrossEncoderReranker(
+        model_id=model_id,
+        cache_dir=cache_dir,
+        device=device,
+        num_threads=num_threads,
+    )

@@ -24,8 +24,8 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from knowledge_db.client import KnowledgeDBClient
-from knowledge_db.config import DEFAULT_RERANK_CANDIDATES, DEFAULT_TOP_K
-from knowledge_db.embeddings import Qwen3Reranker, create_embedder
+from knowledge_db.config import DEFAULT_RERANK_CANDIDATES, DEFAULT_TOP_K, RERANK_MODEL_ID
+from knowledge_db.embeddings import create_embedder, create_reranker
 
 
 class _TimedEmbedder:
@@ -118,6 +118,8 @@ def _collect_system_info(client: KnowledgeDBClient) -> dict[str, Any]:
     embedder_device = str(getattr(client.embedder, "device", "cpu"))
     embedder_dtype = str(getattr(client.embedder, "dtype", "unknown"))
     reranker_device = str(getattr(client.reranker, "device", "cpu"))
+    reranker_model = str(getattr(client, "rerank_model_id", ""))
+    reranker_dtype = str(getattr(client.reranker, "dtype", "unknown"))
     return {
         "platform": platform.platform(),
         "processor": platform.processor() or platform.machine(),
@@ -127,7 +129,9 @@ def _collect_system_info(client: KnowledgeDBClient) -> dict[str, Any]:
         "cuda_available_in_process": torch.cuda.is_available(),
         "embedder_device": embedder_device,
         "embedder_dtype": embedder_dtype,
+        "reranker_model": reranker_model,
         "reranker_device": reranker_device,
+        "reranker_dtype": reranker_dtype,
     }
 
 
@@ -449,6 +453,11 @@ def main() -> None:
         help="Embedding model ID / vector DB to benchmark (defaults to configured model).",
     )
     parser.add_argument(
+        "--rerank-model",
+        default=None,
+        help="Reranker model ID to benchmark (defaults to configured RERANK_MODEL_ID).",
+    )
+    parser.add_argument(
         "--quiet",
         action="store_true",
         help="Suppress per-query progress lines.",
@@ -470,10 +479,17 @@ def main() -> None:
     cases = json.loads(args.suite.read_text(encoding="utf-8"))
     embedder = (create_embedder(model_id=args.embed_model, device="cpu", num_threads=args.threads)
                 if args.embed_model else create_embedder(device="cpu", num_threads=args.threads))
+    reranker_model_id = args.rerank_model or RERANK_MODEL_ID
+    reranker = create_reranker(
+        model_id=reranker_model_id,
+        device="cpu",
+        num_threads=args.threads,
+    )
     client = KnowledgeDBClient(
         embed_model=args.embed_model,
         embedder=embedder,
-        reranker=Qwen3Reranker(device="cpu"),
+        rerank_model=reranker_model_id,
+        reranker=reranker,
     )
     report = run_cpu_benchmark(
         client,

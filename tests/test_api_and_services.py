@@ -1119,3 +1119,41 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
             },
         )
         assert r_missing.status_code == 404
+
+
+def test_reranker_factory_and_logits() -> None:
+    from knowledge_db.config import RERANK_MODEL_ID
+    from knowledge_db.embeddings import (
+        CrossEncoderReranker,
+        Qwen3Reranker,
+        _logits_to_probs,
+        create_reranker,
+    )
+
+    assert RERANK_MODEL_ID == "Qwen/Qwen3-Reranker-0.6B"
+
+    qwen_rr = create_reranker(model_id="Qwen/Qwen3-Reranker-0.6B", device="cpu")
+    assert isinstance(qwen_rr, Qwen3Reranker)
+
+    bge_rr = create_reranker(model_id="BAAI/bge-reranker-v2-m3", device="cpu")
+    assert isinstance(bge_rr, CrossEncoderReranker)
+    assert bge_rr.backend == "onnx"
+    assert bge_rr.onnx_model_id == "onnx-community/bge-reranker-v2-m3-ONNX"
+    assert bge_rr.onnx_file == "onnx/model_int8.onnx"
+
+    jina_fp32 = create_reranker(
+        model_id="jinaai/jina-reranker-v2-base-multilingual::onnx/model.onnx",
+        device="cpu",
+    )
+    assert isinstance(jina_fp32, CrossEncoderReranker)
+    assert jina_fp32.model_id == "jinaai/jina-reranker-v2-base-multilingual"
+    assert jina_fp32.onnx_file == "onnx/model.onnx"
+
+    probs_1d = _logits_to_probs(np.array([0.0, 2.0, -2.0], dtype=np.float32))
+    assert abs(probs_1d[0] - 0.5) < 1e-6
+    assert probs_1d[1] > 0.85
+    assert probs_1d[2] < 0.15
+
+    probs_2col = _logits_to_probs(np.array([[0.0, 0.0], [-1.0, 1.0]], dtype=np.float32))
+    assert abs(probs_2col[0] - 0.5) < 1e-6
+    assert probs_2col[1] > 0.85

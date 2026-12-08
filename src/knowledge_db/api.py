@@ -30,7 +30,7 @@ class SnomedQueryRequest(BaseModel):
         None, description="Optional filter requiring or excluding ICD-10 mapped concepts")
     rerank: bool = Field(
         DEFAULT_RERANK,
-        description="Whether to apply optional Qwen3-Reranker-0.6B second-stage reranking",
+        description="Whether to apply optional second-stage cross-encoder reranking",
     )
     rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
                                    ge=1,
@@ -61,7 +61,7 @@ class LoincQueryRequest(BaseModel):
         False, description="Exclude terms carrying third-party copyright notices")
     rerank: bool = Field(
         DEFAULT_RERANK,
-        description="Whether to apply optional Qwen3-Reranker-0.6B second-stage reranking",
+        description="Whether to apply optional second-stage cross-encoder reranking",
     )
     rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
                                    ge=1,
@@ -94,7 +94,7 @@ class Icd10cmQueryRequest(BaseModel):
     )
     rerank: bool = Field(
         DEFAULT_RERANK,
-        description="Whether to apply optional Qwen3-Reranker-0.6B second-stage reranking",
+        description="Whether to apply optional second-stage cross-encoder reranking",
     )
     rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
                                    ge=1,
@@ -146,7 +146,7 @@ class Icd10pcsQueryRequest(BaseModel):
     )
     rerank: bool = Field(
         DEFAULT_RERANK,
-        description="Whether to apply optional Qwen3-Reranker-0.6B second-stage reranking",
+        description="Whether to apply optional second-stage cross-encoder reranking",
     )
     rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
                                    ge=1,
@@ -172,6 +172,7 @@ def create_app(
     client: KnowledgeDBClient | None = None,
     warmup_on_startup: bool = False,
     embed_model: str | None = None,
+    rerank_model: str | None = None,
 ) -> FastAPI:
     """Create a FastAPI application wired to a KnowledgeDBClient."""
 
@@ -179,7 +180,9 @@ def create_app(
     async def lifespan(app_instance: FastAPI):
         if getattr(app_instance.state, "client", None) is None:
             app_instance.state.client = (client if client is not None else KnowledgeDBClient(
-                embed_model=embed_model))
+                embed_model=embed_model,
+                rerank_model=rerank_model,
+            ))
         if warmup_on_startup:
             app_instance.state.client.warmup()
         yield
@@ -199,7 +202,7 @@ def create_app(
     def get_client() -> KnowledgeDBClient:
         c = getattr(application.state, "client", None)
         if c is None:
-            c = KnowledgeDBClient(embed_model=embed_model)
+            c = KnowledgeDBClient(embed_model=embed_model, rerank_model=rerank_model)
             application.state.client = c
         return c
 
@@ -211,7 +214,7 @@ def create_app(
             "embed_model":
                 db.embed_model_id or EMBED_MODEL_ID,
             "rerank_model":
-                RERANK_MODEL_ID,
+                getattr(db, "rerank_model_id", RERANK_MODEL_ID),
             "snomed_ready":
                 db.snomed.sqlite_path.exists() and db.snomed.vectors.index_path.exists(),
             "loinc_ready":

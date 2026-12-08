@@ -30,9 +30,18 @@ def main() -> None:
         default=None,
         help="Default embedding model ID / vector DB to serve",
     )
+    parser.add_argument(
+        "--rerank-model",
+        default=None,
+        help="Default reranker model ID to serve",
+    )
     args = parser.parse_args()
 
-    application = create_app(warmup_on_startup=args.warmup, embed_model=args.embed_model)
+    application = create_app(
+        warmup_on_startup=args.warmup,
+        embed_model=args.embed_model,
+        rerank_model=args.rerank_model,
+    )
     uvicorn.run(application, host=args.host, port=args.port)
 
 

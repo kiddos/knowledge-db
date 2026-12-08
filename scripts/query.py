@@ -57,9 +57,10 @@ def main() -> None:
                         default=None,
                         help="ICD-10-CM/PCS filter to leaf/valid billable codes")
     parser.add_argument("--embed-model", default=None, help="Embedding model ID / vector DB")
+    parser.add_argument("--rerank-model", default=None, help="Reranker model ID to use")
     args = parser.parse_args()
 
-    client = KnowledgeDBClient(embed_model=args.embed_model)
+    client = KnowledgeDBClient(embed_model=args.embed_model, rerank_model=args.rerank_model)
     if args.target == "snomed":
         results = client.query_snomed(
             text=args.text,
