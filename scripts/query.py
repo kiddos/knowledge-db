@@ -18,9 +18,10 @@ from knowledge_db.config import DEFAULT_RERANK
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Query SNOMED-CT, LOINC, or ICD-10-CM top-k codes from the built knowledge DB.")
+        description=
+        "Query SNOMED-CT, LOINC, ICD-10-CM, or ICD-10-PCS top-k codes from the built knowledge DB.")
     parser.add_argument("target",
-                        choices=("snomed", "loinc", "icd10cm"),
+                        choices=("snomed", "loinc", "icd10cm", "icd10pcs"),
                         help="Terminology to query")
     parser.add_argument("text", help="English or Traditional Chinese query text")
     parser.add_argument("-k", type=int, default=10, help="Number of results to return")
@@ -44,11 +45,17 @@ def main() -> None:
     parser.add_argument("--loinc-class", default=None, help="LOINC CLASS (e.g. CHEM)")
     parser.add_argument("--scale", default=None, help="LOINC SCALE_TYP (e.g. Qn)")
     parser.add_argument("--chapter", default=None, help="ICD-10-CM chapter (e.g. 4 or E00-E89)")
-    parser.add_argument("--section", default=None, help="ICD-10-CM section (e.g. E08-E13)")
+    parser.add_argument("--section", default=None, help="ICD-10-CM/PCS section filter")
+    parser.add_argument("--table", default=None, help="ICD-10-PCS 3-char table prefix (e.g. 021)")
+    parser.add_argument("--body-system", default=None, help="ICD-10-PCS body system code or name")
+    parser.add_argument("--root-operation",
+                        default=None,
+                        help="ICD-10-PCS root operation code or name")
+    parser.add_argument("--approach", default=None, help="ICD-10-PCS approach code or name")
     parser.add_argument("--billable-only",
                         action="store_true",
                         default=None,
-                        help="ICD-10-CM filter to leaf billable codes/stems")
+                        help="ICD-10-CM/PCS filter to leaf/valid billable codes")
     parser.add_argument("--embed-model", default=None, help="Embedding model ID / vector DB")
     args = parser.parse_args()
 
@@ -70,12 +77,24 @@ def main() -> None:
             scale_typ=args.scale,
             rerank=args.rerank,
         )
-    else:
+    elif args.target == "icd10cm":
         results = client.query_icd10cm(
             text=args.text,
             k=args.k,
             chapter=args.chapter,
             section=args.section,
+            billable_only=args.billable_only,
+            rerank=args.rerank,
+        )
+    else:
+        results = client.query_icd10pcs(
+            text=args.text,
+            k=args.k,
+            section=args.section,
+            table=args.table,
+            body_system=args.body_system,
+            root_operation=args.root_operation,
+            approach=args.approach,
             billable_only=args.billable_only,
             rerank=args.rerank,
         )

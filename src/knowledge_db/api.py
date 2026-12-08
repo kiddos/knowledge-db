@@ -106,6 +106,58 @@ class Icd10cmQueryRequest(BaseModel):
     )
 
 
+class Icd10pcsQueryRequest(BaseModel):
+    text: str = Field(..., min_length=1, description="English or Traditional Chinese query text")
+    k: int = Field(DEFAULT_TOP_K, ge=1, le=MAX_TOP_K, description="Number of top codes to return")
+    section: str | None = Field(
+        None,
+        description="Optional ICD-10-PCS section code or name, e.g. '0' or 'Medical and Surgical'",
+    )
+    table: str | None = Field(
+        None,
+        description="Optional 3-character ICD-10-PCS table prefix, e.g. '021' or '3E0'",
+    )
+    body_system: str | None = Field(
+        None,
+        description="Optional body system code or name, e.g. '02' or 'Heart and Great Vessels'",
+    )
+    root_operation: str | None = Field(
+        None,
+        description="Optional root operation code or name, e.g. '1' or 'Bypass'",
+    )
+    approach: str | None = Field(
+        None,
+        description="Optional approach code or name, e.g. '0', '3', 'Percutaneous'",
+    )
+    billable_only: bool | None = Field(
+        None,
+        description=
+        "Filter to valid 7-character billable codes (True) or 3-character headers (False)",
+    )
+    new_tech_group: int | None = Field(
+        None,
+        ge=1,
+        le=99,
+        description="Optional New Technology Group number filter (Section X, e.g. 12)",
+    )
+    is_addendum: bool | None = Field(
+        None,
+        description="Filter to FY 2027 addenda additions (True) or baseline codes (False)",
+    )
+    rerank: bool = Field(
+        DEFAULT_RERANK,
+        description="Whether to apply optional Qwen3-Reranker-0.6B second-stage reranking",
+    )
+    rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
+                                   ge=1,
+                                   le=120,
+                                   description="Candidate pool size for reranker")
+    embed_model: str | None = Field(
+        None,
+        description="Optional embedding model ID selecting a specific built USearch DB",
+    )
+
+
 class QueryResponse(BaseModel):
     terminology: str
     query: str
@@ -133,11 +185,12 @@ def create_app(
         yield
 
     application = FastAPI(
-        title="SNOMED-CT, LOINC & ICD-10-CM Bilingual Knowledge Database API",
-        version="0.2.0",
+        title="SNOMED-CT, LOINC, ICD-10-CM & ICD-10-PCS Bilingual Knowledge Database API",
+        version="0.3.0",
         description=(
             "Bilingual (English + Traditional Chinese) hybrid vector + FTS5 + graph/hierarchy "
-            "retrieval API for SNOMED CT (2023-01-31), LOINC (2.83), and ICD-10-CM (FY 2027)."),
+            "retrieval API for SNOMED CT (2023-01-31), LOINC (2.83), ICD-10-CM (FY 2027), "
+            "and ICD-10-PCS (FY 2027)."),
         lifespan=lifespan,
     )
     if client is not None:
@@ -165,6 +218,8 @@ def create_app(
                 db.loinc.sqlite_path.exists() and db.loinc.vectors.index_path.exists(),
             "icd10cm_ready":
                 db.icd10cm.sqlite_path.exists() and db.icd10cm.vectors.index_path.exists(),
+            "icd10pcs_ready":
+                db.icd10pcs.sqlite_path.exists() and db.icd10pcs.vectors.index_path.exists(),
             "available_models":
                 db.available_models(),
         }
@@ -179,6 +234,7 @@ def create_app(
             "snomed": db.snomed.stats() if db.snomed.sqlite_path.exists() else None,
             "loinc": db.loinc.stats() if db.loinc.sqlite_path.exists() else None,
             "icd10cm": db.icd10cm.stats() if db.icd10cm.sqlite_path.exists() else None,
+            "icd10pcs": db.icd10pcs.stats() if db.icd10pcs.sqlite_path.exists() else None,
         }
 
     @application.post("/api/v1/snomed/query", response_model=QueryResponse)
@@ -281,6 +337,44 @@ def create_app(
 
     application.add_api_route("/icd10cm/query",
                               query_icd10cm,
+                              methods=["POST"],
+                              response_model=QueryResponse)
+
+    @application.post("/api/v1/icd10pcs/query", response_model=QueryResponse)
+    def query_icd10pcs(
+        req: Icd10pcsQueryRequest, db: KnowledgeDBClient = Depends(get_client)) -> QueryResponse:
+        if not req.text.strip():
+            raise HTTPException(status_code=422, detail="text must not be blank")
+        try:
+            results = db.query_icd10pcs(
+                text=req.text,
+                k=req.k,
+                section=req.section,
+                table=req.table,
+                body_system=req.body_system,
+                root_operation=req.root_operation,
+                approach=req.approach,
+                billable_only=req.billable_only,
+                new_tech_group=req.new_tech_group,
+                is_addendum=req.is_addendum,
+                rerank=req.rerank,
+                rerank_candidates=req.rerank_candidates,
+                embed_model=req.embed_model,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return QueryResponse(
+            terminology="ICD-10-PCS",
+            query=req.text,
+            k=req.k,
+            reranked=req.rerank,
+            embed_model=req.embed_model or db.embed_model_id,
+            count=len(results),
+            results=results,
+        )
+
+    application.add_api_route("/icd10pcs/query",
+                              query_icd10pcs,
                               methods=["POST"],
                               response_model=QueryResponse)
 
@@ -391,6 +485,55 @@ def create_app(
             raise HTTPException(status_code=422, detail="q must not be blank")
         results = db.icd10cm.search_neoplasms(q, limit=limit)
         return {"query": q, "count": len(results), "results": results}
+
+    @application.get("/api/v1/icd10pcs/codes/{code}")
+    def get_icd10pcs_code(code: str, db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
+        code_info = db.icd10pcs.get_code(code)
+        if code_info is None:
+            raise HTTPException(status_code=404, detail=f"ICD-10-PCS code {code!r} not found")
+        return code_info
+
+    @application.get("/api/v1/icd10pcs/codes/{code}/hierarchy")
+    def get_icd10pcs_hierarchy(
+            code: str,
+            direction: str = Query("both", pattern="^(ancestors|descendants|both)$"),
+            limit: int = Query(50, ge=1, le=500),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        hier = db.icd10pcs.get_hierarchy(code, direction=direction, limit=limit)
+        if hier is None:
+            raise HTTPException(status_code=404, detail=f"ICD-10-PCS code {code!r} not found")
+        return hier
+
+    @application.get("/api/v1/icd10pcs/range")
+    def lookup_icd10pcs_range(
+            start: str = Query(..., min_length=1, max_length=7),
+            end: str = Query(..., min_length=1, max_length=7),
+            billable_only: bool | None = Query(True),
+            limit: int = Query(200, ge=1, le=1000),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        try:
+            res = db.icd10pcs.lookup_range(start=start,
+                                           end=end,
+                                           billable_only=billable_only,
+                                           limit=limit)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if res is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No ICD-10-PCS range match for start={start!r}, end={end!r}",
+            )
+        return res
+
+    @application.get("/api/v1/icd10pcs/addenda")
+    def list_icd10pcs_addenda(
+            section: str | None = Query(None),
+            limit: int = Query(200, ge=1, le=1000),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        return db.icd10pcs.list_addenda(section=section, limit=limit)
 
     return application
 

@@ -163,6 +163,11 @@ def run_cpu_benchmark(
         client.icd10cm._ensure_loaded()
         load_times_ms["icd10cm_db"] = round((time.perf_counter() - t0) * 1000.0, 1)
 
+    if "icd10pcs" in targets:
+        t0 = time.perf_counter()
+        client.icd10pcs._ensure_loaded()
+        load_times_ms["icd10pcs_db"] = round((time.perf_counter() - t0) * 1000.0, 1)
+
     if hasattr(client.embedder, "load"):
         t0 = time.perf_counter()
         client.embedder.load()
@@ -181,6 +186,8 @@ def run_cpu_benchmark(
     client.loinc._reranker = timed_reranker
     client.icd10cm._embedder = timed_embedder
     client.icd10cm._reranker = timed_reranker
+    client.icd10pcs._embedder = timed_embedder
+    client.icd10pcs._reranker = timed_reranker
 
     rss_after_load_mb = _current_rss_mb()
     results_by_mode: dict[str, Any] = {}
@@ -198,8 +205,10 @@ def run_cpu_benchmark(
                 query_fn = client.query_snomed
             elif domain == "loinc":
                 query_fn = client.query_loinc
-            else:
+            elif domain == "icd10cm":
                 query_fn = client.query_icd10cm
+            else:
+                query_fn = client.query_icd10pcs
 
             # Warmup queries (excluded from steady-state latency stats)
             warmup_latencies_ms: list[float] = []
@@ -387,7 +396,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs"),
         default="all",
         help="Which knowledge DB(s) to benchmark.",
     )
@@ -449,7 +458,8 @@ def main() -> None:
     if args.threads is not None and args.threads > 0:
         torch.set_num_threads(args.threads)
 
-    targets = ("snomed", "loinc", "icd10cm") if args.target == "all" else (args.target,)
+    targets = (("snomed", "loinc", "icd10cm", "icd10pcs") if args.target == "all" else
+               (args.target,))
     if args.mode == "no-rerank":
         modes: tuple[bool, ...] = (False,)
     elif args.mode == "rerank":

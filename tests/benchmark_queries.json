@@ -790,5 +790,91 @@
       "query": "E119",
       "expected_any": ["E11.9"]
     }
+  ],
+  "icd10pcs": [
+    {
+      "id": "icd10pcs_appendectomy_open_en",
+      "lang": "en",
+      "query": "open resection of appendix",
+      "expected_any": ["0DTJ0ZZ"]
+    },
+    {
+      "id": "icd10pcs_appendectomy_zh",
+      "lang": "zh-TW",
+      "query": "腹腔鏡闌尾切除術",
+      "expected_any": ["0DTJ4ZZ", "0DTJ0ZZ"]
+    },
+    {
+      "id": "icd10pcs_cholecystectomy_lap_en",
+      "lang": "en",
+      "query": "laparoscopic resection of gallbladder",
+      "expected_any": ["0FT44ZZ", "0FT40ZZ"]
+    },
+    {
+      "id": "icd10pcs_cholecystectomy_zh",
+      "lang": "zh-TW",
+      "query": "膽囊切除術",
+      "expected_any": ["0FT44ZZ", "0FT40ZZ"]
+    },
+    {
+      "id": "icd10pcs_cabg_zh",
+      "lang": "zh-TW",
+      "query": "冠狀動脈繞道手術",
+      "expected_any": ["021", "021009W", "0210099", "02100Z9", "02100AW"]
+    },
+    {
+      "id": "icd10pcs_pci_en",
+      "lang": "en",
+      "query": "percutaneous dilation of one coronary artery with drug-eluting stent",
+      "expected_any": ["027034Z", "0270346"]
+    },
+    {
+      "id": "icd10pcs_colonoscopy_en",
+      "lang": "en",
+      "query": "endoscopic inspection of lower intestinal tract colonoscopy",
+      "expected_any": ["0DJD8ZZ"]
+    },
+    {
+      "id": "icd10pcs_colonoscopy_zh",
+      "lang": "zh-TW",
+      "query": "大腸鏡檢查",
+      "expected_any": ["0DJD8ZZ"]
+    },
+    {
+      "id": "icd10pcs_cesarean_zh",
+      "lang": "zh-TW",
+      "query": "剖腹產",
+      "expected_any": ["10D00Z1", "10D00Z0", "10D00Z2"]
+    },
+    {
+      "id": "icd10pcs_brain_mri_en",
+      "lang": "en",
+      "query": "magnetic resonance imaging of brain",
+      "expected_any": ["B030ZZZ", "B030YZZ", "B030Y0Z"]
+    },
+    {
+      "id": "icd10pcs_brain_mri_zh",
+      "lang": "zh-TW",
+      "query": "腦部核磁共振攝影",
+      "expected_any": ["B030ZZZ", "B030YZZ", "B030Y0Z"]
+    },
+    {
+      "id": "icd10pcs_hemodialysis_en",
+      "lang": "en",
+      "query": "intermittent urinary filtration hemodialysis",
+      "expected_any": ["5A1D70Z", "5A1D80Z", "5A1D90Z"]
+    },
+    {
+      "id": "icd10pcs_exact_code",
+      "lang": "code",
+      "query": "02703Z7",
+      "expected_any": ["02703Z7"]
+    },
+    {
+      "id": "icd10pcs_exact_table_header",
+      "lang": "code",
+      "query": "0DT",
+      "expected_any": ["0DT"]
+    }
   ]
 }

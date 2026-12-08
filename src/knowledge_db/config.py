@@ -30,6 +30,12 @@ ICD10CM_SQLITE_PATH = ICD10CM_DB_DIR / "icd10cm_2027.sqlite"
 ICD10CM_USEARCH_PATH = ICD10CM_DB_DIR / "icd10cm_2027.usearch"
 ICD10CM_VECTORS_PATH = ICD10CM_DB_DIR / "icd10cm_2027.vectors.f16.npy"
 
+ICD10PCS_DATA_DIR = ROOT_DIR / "ICD10-PCS" / "data"
+ICD10PCS_DB_DIR = ROOT_DIR / "ICD10-PCS" / "db"
+ICD10PCS_SQLITE_PATH = ICD10PCS_DB_DIR / "icd10pcs_2027.sqlite"
+ICD10PCS_USEARCH_PATH = ICD10PCS_DB_DIR / "icd10pcs_2027.usearch"
+ICD10PCS_VECTORS_PATH = ICD10PCS_DB_DIR / "icd10pcs_2027.vectors.f16.npy"
+
 MODELS_DIR = pathlib.Path(os.environ.get("KNOWLEDGE_DB_MODELS_DIR", str(ROOT_DIR / "models")))
 
 DEFAULT_EMBED_MODEL_ID = "Alibaba-NLP/gte-multilingual-base"
@@ -66,11 +72,20 @@ ICD10CM_RERANK_INSTRUCTION = (
     "Determine whether the ICD-10-CM diagnosis code and description accurately represent "
     "the clinical condition, injury, poisoning, or reason for encounter in the user query "
     "(supporting English and Traditional Chinese).")
+ICD10PCS_QUERY_INSTRUCTION = (
+    "Given an inpatient surgical or medical procedure, body system, root operation, approach, "
+    "device, imaging, or therapy query (in English or Traditional Chinese), retrieve the "
+    "matching ICD-10-PCS code or table header.")
+ICD10PCS_RERANK_INSTRUCTION = (
+    "Determine whether the ICD-10-PCS procedure code and description accurately represent "
+    "the inpatient procedure, body part, approach, device, or clinical intervention in the "
+    "user query (supporting English and Traditional Chinese).")
 
 _TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
     "snomed": ("snomed_20230131", SNOMED_DB_DIR),
     "loinc": ("loinc_2.83", LOINC_DB_DIR),
     "icd10cm": ("icd10cm_2027", ICD10CM_DB_DIR),
+    "icd10pcs": ("icd10pcs_2027", ICD10PCS_DB_DIR),
 }
 
 

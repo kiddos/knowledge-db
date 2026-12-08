@@ -14,6 +14,7 @@ if str(ROOT / "src") not in sys.path:
 from knowledge_db.config import EMBED_MODEL_ID
 from knowledge_db.embeddings import create_embedder
 from knowledge_db.icd10cm.builder import build_icd10cm_sqlite, build_icd10cm_vectors
+from knowledge_db.icd10pcs.builder import build_icd10pcs_sqlite, build_icd10pcs_vectors
 from knowledge_db.loinc.builder import build_loinc_sqlite, build_loinc_vectors
 from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vectors
 
@@ -23,7 +24,7 @@ def main() -> None:
         description="Build SNOMED-CT, LOINC, and ICD-10-CM knowledge databases.")
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs"),
         default="all",
         help="Which knowledge database(s) to build",
     )
@@ -50,7 +51,7 @@ def main() -> None:
     if args.sqlite_only and args.vectors_only:
         parser.error("--sqlite-only and --vectors-only cannot be used together")
 
-    targets = ("loinc", "snomed", "icd10cm") if args.target == "all" else (args.target,)
+    targets = ("loinc", "snomed", "icd10cm", "icd10pcs") if args.target == "all" else (args.target,)
 
     if not args.vectors_only:
         if "loinc" in targets:
@@ -59,6 +60,8 @@ def main() -> None:
             build_snomed_sqlite()
         if "icd10cm" in targets:
             build_icd10cm_sqlite()
+        if "icd10pcs" in targets:
+            build_icd10pcs_sqlite()
 
     if not args.sqlite_only:
         embedder = create_embedder(
@@ -79,6 +82,12 @@ def main() -> None:
             )
         if "icd10cm" in targets:
             build_icd10cm_vectors(
+                embedder=embedder,
+                batch_size=args.batch_size,
+                chunk_size=args.chunk_size,
+            )
+        if "icd10pcs" in targets:
+            build_icd10pcs_vectors(
                 embedder=embedder,
                 batch_size=args.batch_size,
                 chunk_size=args.chunk_size,

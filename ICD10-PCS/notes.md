@@ -1,6 +1,6 @@
 # ICD-10-PCS FY 2027 Data Exploration Notes
 
-- **Dataset root**: `ICD10-PCS/` (note: `ICD10-PCS/data/` exists but is currently **empty**; the CMS archive and its extracted files sit directly under `ICD10-PCS/`)
+- **Dataset root**: `ICD10-PCS/data/`
 - **Release version**: **ICD-10-PCS FY 2027** (CMS Order File, effective **October 1, 2026**; file timestamps `2026-11-19`)
 - **Inventory scale**: **4 files** on disk (**13.07 MiB** / **13,707,590 bytes** total):
   - `zip-file-4-2027-icd-10-pcs-order-file-long-and-abbreviated-titles.zip` (**1.26 MiB** compressed; **3 files** / **11.81 MiB** uncompressed)
@@ -12,15 +12,14 @@
 
 ## 1. Directory Layout & File Catalog
 
-All three files on disk inside `ICD10-PCS/` are byte-for-byte identical (verified via SHA-256) to the entries inside `zip-file-4-2027-icd-10-pcs-order-file-long-and-abbreviated-titles.zip`:
+All three files inside `ICD10-PCS/data/` are byte-for-byte identical (verified via SHA-256) to the entries inside `zip-file-4-2027-icd-10-pcs-order-file-long-and-abbreviated-titles.zip`:
 
 | Component | Path | Purpose | Size / Scale | SHA-256 Prefix |
 | --- | --- | --- | ---: | --- |
-| Source Archive | `ICD10-PCS/zip-file-4-2027-icd-10-pcs-order-file-long-and-abbreviated-titles.zip` | Official CMS FY 2027 Order File bundle | 1.26 MiB (3 files) | — |
-| Order File | `ICD10-PCS/icd10pcs_order_2027.txt` | Authoritative fixed-width table of headers & billable codes | 11.62 MiB / 80,271 lines | `a32fe86f13b3` |
-| Order Addenda | `ICD10-PCS/order_addenda_2027.txt` | Incremental additions (`Add:`) + header/code diff summary | 16.46 KiB / 117 lines | `c35205f4b295` |
-| Format Spec (PDF) | `ICD10-PCS/icd10pcsOrderFile.pdf` | 1-page CMS specification of fixed-width columns & range rules | 179.30 KiB / 1 page | `7920f53b5e73` |
-| Data Subdirectory | `ICD10-PCS/data/` | Currently empty directory (`0` files) | 0 bytes | — |
+| Source Archive | `ICD10-PCS/data/zip-file-4-2027-icd-10-pcs-order-file-long-and-abbreviated-titles.zip` | Official CMS FY 2027 Order File bundle | 1.26 MiB (3 files) | — |
+| Order File | `ICD10-PCS/data/icd10pcs_order_2027.txt` | Authoritative fixed-width table of headers & billable codes | 11.62 MiB / 80,271 lines | `a32fe86f13b3` |
+| Order Addenda | `ICD10-PCS/data/order_addenda_2027.txt` | Incremental additions (`Add:`) + header/code diff summary | 16.46 KiB / 117 lines | `c35205f4b295` |
+| Format Spec (PDF) | `ICD10-PCS/data/icd10pcsOrderFile.pdf` | 1-page CMS specification of fixed-width columns & range rules | 179.30 KiB / 1 page | `7920f53b5e73` |
 
 Unlike `ICD10-CM/data/` (which ships XML/XSD/PDF tabular lists, alphabetic indexes, and drug/neoplasm tables), this `ICD10-PCS` drop contains **only** the flat **Order File** (long and abbreviated titles) rather than the XML `icd10pcs_tables_2027.xml` / `icd10pcs_index_2027.xml` / `icd10pcs_definitions_2027.xml` artifacts.
 
@@ -130,15 +129,14 @@ All **533** valid `X` codes carry a `New Technology Group <N>` suffix spanning G
 
 ## 5. Caveats & Gotchas
 
-1. **Files sit in `ICD10-PCS/` rather than `ICD10-PCS/data/`**: `ICD10-PCS/data/` is empty, and the zip archive plus its 3 extracted files reside directly in `ICD10-PCS/`. Any future `icd10pcs/builder.py` should either relocate/read from `ICD10-PCS/data/` consistently or support the layout as staged.
+1. **Order-file-only release (no XML axis tables)**: Because only the Order File is present (not `icd10pcs_tables_2027.xml`), individual character-axis labels (Positions 4–7: Body Part, Approach, Device, Qualifier) are only available concatenated in `long_desc` / `short_desc` rather than as separate relational axis dictionaries.
 2. **Header `long_desc` prefix inconsistency across sections**:
    - **Section `0`** headers omit `"Medical and Surgical, "` and begin directly with `<Body System>, <Root Operation>` (**537** 2-part headers; **23** 4-part headers for `Anatomical Regions, {General|Upper Extremities|Lower Extremities}, <Op>`; **47** 3-part headers for `Ear, Nose, Sinus, <Op>`).
    - **Sections `G` and `H`** omit the Body System `Z` label, producing 2-part headers (`GZ1` → `Mental Health, Psychological Tests`; `HZ2` → `Substance Abuse Treatment, Detoxification Services`).
    - **Section `X`** tables `X0Z` (`New Technology, Nervous System`) and `XEZ` (`New Technology, Physiological Systems and Anatomical Regions`) omit a Root Operation label, producing 2-part headers.
    - **All other sections** prepend `<Section>, <Body System>, <Root Operation/Type>` (with 4–5 comma parts when the body system itself contains commas, e.g., `B90`, `BH0`, `BR0`, `C91`, `D90`, `X9H`, `XHH`, `XHR`, `XKU`). Do **not** parse header levels with a naive `split(",")` without accounting for section `0` omission and internal commas in body-system names.
-3. **Order-file-only release (no XML axis tables)**: Because only the Order File is present (not `icd10pcs_tables_2027.xml`), individual character-axis labels (Positions 4–7: Body Part, Approach, Device, Qualifier) are only available concatenated in `long_desc` / `short_desc` rather than as separate relational axis dictionaries.
-4. **Range queries must follow `order_number` (per CMS spec)**: Although FY 2027 codes happen to sort in ASCII order, `icd10pcsOrderFile.pdf` explicitly specifies that code ranges (e.g., `0270-0273`) must be resolved via `[order_number_low, order_number_high]` rather than string comparisons on codes, and that `order_number` values are release-specific (not stable keys across fiscal years).
-5. **Minor formatting artifacts in CMS source text**:
+3. **Range queries must follow `order_number` (per CMS spec)**: Although FY 2027 codes happen to sort in ASCII order, `icd10pcsOrderFile.pdf` explicitly specifies that code ranges (e.g., `0270-0273`) must be resolved via `[order_number_low, order_number_high]` rather than string comparisons on codes, and that `order_number` values are release-specific (not stable keys across fiscal years).
+4. **Minor formatting artifacts in CMS source text**:
    - `order_addenda_2027.txt` has **2** `CRLF` lines (`96` and `107`) among `LF` lines, and its footer prints `918 headers in icd10pcs_order_2027.txt` / `79258 codes in icd10pcs_order_2027.txt` for both the prior and updated counts (copy-paste label quirk in the CMS addenda generator).
    - **4** `short_desc` entries contain double spaces (`BT1G0ZZ`, `BT1G1ZZ`, `BT1GYZZ`, `X0H009C`), and **5** `short_desc` entries contain a stray period in `'Insert Pace. Dual Cham ...'` (`0JH606Z`, `0JH636Z`, `0JH806Z`, `0JH836Z`, `0KHX06Z`). `short_desc` also uses `&`, `+`, `.`, and `=` (`<=18 hrs/day`), whereas `long_desc` contains `0` double spaces and uses only `(`, `)`, `,`, `-`, `/`, `<`, `>`.
-6. **Language coverage**: All descriptions are **100% English** (same as SNOMED CT RF2 and ICD-10-CM FY 2027 in this workspace).
+5. **Language coverage**: All descriptions are **100% English** (same as SNOMED CT RF2 and ICD-10-CM FY 2027 in this workspace).

@@ -13,6 +13,7 @@ from knowledge_db.api import create_app
 from knowledge_db.client import KnowledgeDBClient
 from knowledge_db.config import EMBED_DIM
 from knowledge_db.icd10cm.builder import build_icd10cm_sqlite, build_icd10cm_vectors
+from knowledge_db.icd10pcs.builder import build_icd10pcs_sqlite, build_icd10pcs_vectors
 from knowledge_db.loinc.builder import build_loinc_sqlite, build_loinc_vectors
 from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vectors
 
@@ -432,12 +433,92 @@ def _write_icd10cm_fixture(base_dir: pathlib.Path) -> pathlib.Path:
     return base_dir
 
 
+def _format_pcs_order_line(
+    order_num: int,
+    code: str,
+    flag: str,
+    short_desc: str,
+    long_desc: str,
+) -> str:
+    return f"{order_num:05d} {code:<7} {flag} {short_desc:<60} {long_desc}"
+
+
+def _write_icd10pcs_fixture(base_dir: pathlib.Path) -> pathlib.Path:
+    base_dir.mkdir(parents=True, exist_ok=True)
+    rows = [
+        (1, "021", "0", "Heart and Great Vessels, Bypass", "Heart and Great Vessels, Bypass"),
+        (
+            2,
+            "021009W",
+            "1",
+            "Bypass Cor Art 1 Art from Aorta w Autol Ven, Open",
+            "Bypass Coronary Artery, One Artery from Aorta with Autologous Venous Tissue, Open Approach",
+        ),
+        (3, "027", "0", "Heart and Great Vessels, Dilation", "Heart and Great Vessels, Dilation"),
+        (
+            4,
+            "027034Z",
+            "1",
+            "Dilation of 1 Cor Art w Drug-eluting Dev, Perc",
+            "Dilation of Coronary Artery, One Artery with Drug-eluting Intraluminal Device, Percutaneous Approach",
+        ),
+        (
+            5,
+            "02703Z7",
+            "1",
+            "Dilation of 1 Cor Art, Cut Bln, Perc Approach",
+            "Dilation of Coronary Artery, One Artery, Cutting Balloon, Percutaneous Approach",
+        ),
+        (6, "0DT", "0", "Gastrointestinal System, Resection", "Gastrointestinal System, Resection"),
+        (7, "0DTJ0ZZ", "1", "Resection of Appendix, Open Approach",
+         "Resection of Appendix, Open Approach"),
+        (8, "0DTJ4ZZ", "1", "Resection of Appendix, Perc Endo Approach",
+         "Resection of Appendix, Percutaneous Endoscopic Approach"),
+        (
+            9,
+            "B03",
+            "0",
+            "Imaging, Central Nervous System, MRI",
+            "Imaging, Central Nervous System, Magnetic Resonance Imaging (MRI)",
+        ),
+        (10, "B030ZZZ", "1", "MRI of Brain", "Magnetic Resonance Imaging (MRI) of Brain"),
+        (
+            11,
+            "X2F",
+            "0",
+            "New Technology, Cardiovascular System, Fragmentation",
+            "New Technology, Cardiovascular System, Fragmentation",
+        ),
+        (
+            12,
+            "X2F63QC",
+            "1",
+            "Fragment R Com Carot w Intrvasc Litho, Perc, New Tech 12",
+            "Fragmentation of Right Common Carotid Artery using Intravascular Lithotripsy, Percutaneous Approach, New Technology Group 12",
+        ),
+    ]
+    order_text = "\n".join(_format_pcs_order_line(*r) for r in rows) + "\n"
+    (base_dir / "icd10pcs_order_2027.txt").write_text(order_text, encoding="utf-8")
+
+    addenda_rows = [
+        rows[4],
+        rows[10],
+        rows[11],
+    ]
+    addenda_lines = [f"Add:         {c:<7} {sd:<60} {ld}" for _, c, _, sd, ld in addenda_rows]
+    addenda_lines.extend(["", "Headers", "    11 headers", "    12 headers"])
+    (base_dir / "order_addenda_2027.txt").write_text("\n".join(addenda_lines) + "\n",
+                                                     encoding="utf-8")
+    return base_dir
+
+
 @pytest.fixture(scope="module")
 def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBClient:
     root = tmp_path_factory.mktemp("kdb")
     snomed_data = _write_snomed_fixture(root / "snomed_data")
     loinc_data = _write_loinc_fixture(root / "loinc_data")
     icd10cm_data = _write_icd10cm_fixture(root / "icd10cm_data")
+    icd10pcs_data = _write_icd10pcs_fixture(root / "icd10pcs_data")
 
     snomed_sqlite = root / "snomed.sqlite"
     snomed_vecs = root / "snomed.vectors.f16.npy"
@@ -450,6 +531,10 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
     icd10cm_sqlite = root / "icd10cm.sqlite"
     icd10cm_vecs = root / "icd10cm.vectors.f16.npy"
     icd10cm_usearch = root / "icd10cm.usearch"
+
+    icd10pcs_sqlite = root / "icd10pcs.sqlite"
+    icd10pcs_vecs = root / "icd10pcs.vectors.f16.npy"
+    icd10pcs_usearch = root / "icd10pcs.usearch"
 
     embedder = DeterministicFakeEmbedder()
     reranker = DeterministicFakeReranker()
@@ -484,6 +569,16 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
         chunk_size=16,
     )
 
+    build_icd10pcs_sqlite(data_dir=icd10pcs_data, sqlite_path=icd10pcs_sqlite)
+    build_icd10pcs_vectors(
+        sqlite_path=icd10pcs_sqlite,
+        vectors_path=icd10pcs_vecs,
+        usearch_path=icd10pcs_usearch,
+        embedder=embedder,
+        batch_size=8,
+        chunk_size=16,
+    )
+
     return KnowledgeDBClient(
         snomed_sqlite_path=snomed_sqlite,
         snomed_usearch_path=snomed_usearch,
@@ -494,6 +589,9 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
         icd10cm_sqlite_path=icd10cm_sqlite,
         icd10cm_usearch_path=icd10cm_usearch,
         icd10cm_vectors_path=icd10cm_vecs,
+        icd10pcs_sqlite_path=icd10pcs_sqlite,
+        icd10pcs_usearch_path=icd10pcs_usearch,
+        icd10pcs_vectors_path=icd10pcs_vecs,
         embedder=embedder,
         reranker=reranker,
     )
@@ -632,6 +730,54 @@ def test_icd10cm_query_filters_7th_char_and_tables(built_test_client: KnowledgeD
     assert neos[0]["malignant_primary"] == "C76.2"
 
 
+def test_icd10pcs_query_filters_range_and_addenda(built_test_client: KnowledgeDBClient) -> None:
+    stats = built_test_client.icd10pcs.stats()
+    assert stats["headers"] == 5
+    assert stats["valid_codes"] == 7
+    assert stats["total_records"] == 12
+    assert stats["addenda_rows"] == 3
+    assert stats["vectors"] == 12
+
+    exact_hits = built_test_client.query_icd10pcs("0DTJ0ZZ", k=2)
+    assert exact_hits[0]["code"] == "0DTJ0ZZ"
+    assert exact_hits[0]["is_billable"] is True
+
+    app_open = built_test_client.query_icd10pcs("Resection of Appendix", approach="Open", k=3)
+    assert app_open[0]["code"] == "0DTJ0ZZ"
+    assert {r["code"] for r in app_open} == {"0DTJ0ZZ", "021009W"}
+    assert all(r["approach_code"] == "0" for r in app_open)
+
+    hdr_only = built_test_client.query_icd10pcs("Heart and Great Vessels", billable_only=False, k=5)
+    assert hdr_only
+    assert all(not r["is_billable"] for r in hdr_only)
+
+    nt_hits = built_test_client.query_icd10pcs("Lithotripsy",
+                                               section="X",
+                                               new_tech_group=12,
+                                               is_addendum=True,
+                                               k=3)
+    assert [r["code"] for r in nt_hits] == ["X2F63QC"]
+
+    info = built_test_client.icd10pcs.get_code("02703Z7")
+    assert info is not None
+    assert info["is_addendum"] is True
+    assert info["axes"]["approach"] == "3"
+    assert info["table_header"]["table_code"] == "027"
+
+    hier = built_test_client.icd10pcs.get_hierarchy("027", direction="both")
+    assert hier is not None
+    assert hier["total_descendants"] == 2
+    assert [d["code"] for d in hier["descendants"]] == ["027034Z", "02703Z7"]
+
+    rng = built_test_client.icd10pcs.lookup_range("0210", "0270")
+    assert rng is not None
+    assert [r["code"] for r in rng["results"]] == ["021009W", "027034Z", "02703Z7"]
+
+    adds = built_test_client.icd10pcs.list_addenda(section="X")
+    assert adds["count"] == 2
+    assert {r["code"] for r in adds["results"]} == {"X2F", "X2F63QC"}
+
+
 def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
     app = create_app(client=built_test_client)
     with TestClient(app) as tc:
@@ -640,6 +786,7 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert health.json()["snomed_ready"] is True
         assert health.json()["loinc_ready"] is True
         assert health.json()["icd10cm_ready"] is True
+        assert health.json()["icd10pcs_ready"] is True
 
         r1 = tc.post("/snomed/query", json={"text": "44054006", "k": 2})
         assert r1.status_code == 200
@@ -660,11 +807,17 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert stats.json()["snomed"]["active_concepts_indexed"] == 6
         assert stats.json()["loinc"]["total_terms"] == 4
         assert stats.json()["icd10cm"]["indexed_nodes"] == 8
+        assert stats.json()["icd10pcs"]["total_records"] == 12
 
         r3 = tc.post("/icd10cm/query", json={"text": "E11.9", "k": 2})
         assert r3.status_code == 200
         assert r3.json()["terminology"] == "ICD-10-CM"
         assert r3.json()["results"][0]["code"] == "E11.9"
+
+        r4 = tc.post("/icd10pcs/query", json={"text": "0DTJ0ZZ", "k": 2})
+        assert r4.status_code == 200
+        assert r4.json()["terminology"] == "ICD-10-PCS"
+        assert r4.json()["results"][0]["code"] == "0DTJ0ZZ"
 
         assert tc.get("/api/v1/snomed/concepts/44054006").status_code == 200
         assert tc.get("/api/v1/snomed/concepts/44054006/hierarchy").status_code == 200
@@ -681,9 +834,15 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert tc.get("/api/v1/icd10cm/drugs?q=Acetaminophen").json()["count"] == 1
         assert tc.get("/api/v1/icd10cm/neoplasms?q=abdomen").json()["count"] == 1
         assert tc.get("/api/v1/icd10cm/codes/Z99.999").status_code == 404
+        assert tc.get("/api/v1/icd10pcs/codes/02703Z7").status_code == 200
+        assert tc.get("/api/v1/icd10pcs/codes/027/hierarchy").json()["total_descendants"] == 2
+        assert tc.get("/api/v1/icd10pcs/range?start=0210&end=0270").json()["count"] == 3
+        assert tc.get("/api/v1/icd10pcs/addenda?section=0").json()["count"] == 1
+        assert tc.get("/api/v1/icd10pcs/codes/ZZZZZZZ").status_code == 404
         assert tc.post("/snomed/query", json={"text": "   ", "k": 5}).status_code == 422
         assert tc.post("/snomed/query", json={"text": "diabetes", "k": 0}).status_code == 422
         assert tc.post("/icd10cm/query", json={"text": "   ", "k": 5}).status_code == 422
+        assert tc.post("/icd10pcs/query", json={"text": "   ", "k": 5}).status_code == 422
 
 
 def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
@@ -713,11 +872,17 @@ def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
             "query": "Type 2 diabetes mellitus without complications",
             "expected_any": ["E11.9"],
         }],
+        "icd10pcs": [{
+            "id": "icd10pcs_appendectomy",
+            "lang": "en",
+            "query": "Resection of Appendix Open Approach",
+            "expected_any": ["0DTJ0ZZ"],
+        }],
     }
     report = run_cpu_benchmark(
         built_test_client,
         cases,
-        targets=("snomed", "loinc", "icd10cm"),
+        targets=("snomed", "loinc", "icd10cm", "icd10pcs"),
         modes=(False, True),
         k=3,
         warmup_queries=1,
@@ -728,7 +893,7 @@ def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
     assert "load_times_ms" in report
     for mode_key in ("no_rerank", "rerank"):
         assert mode_key in report["results"]
-        for domain in ("snomed", "loinc", "icd10cm"):
+        for domain in ("snomed", "loinc", "icd10cm", "icd10pcs"):
             stats = report["results"][mode_key][domain]
             assert stats["unique_queries"] == 1
             assert stats["measured_runs"] == 1
@@ -814,19 +979,24 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
     snomed_raw = _write_snomed_fixture(tmp_path / "snomed_raw")
     loinc_raw = _write_loinc_fixture(tmp_path / "loinc_raw")
     icd10cm_raw = _write_icd10cm_fixture(tmp_path / "icd10cm_raw")
+    icd10pcs_raw = _write_icd10pcs_fixture(tmp_path / "icd10pcs_raw")
     snomed_db_dir = tmp_path / "snomed_db"
     loinc_db_dir = tmp_path / "loinc_db"
     icd10cm_db_dir = tmp_path / "icd10cm_db"
+    icd10pcs_db_dir = tmp_path / "icd10pcs_db"
     snomed_db_dir.mkdir(parents=True, exist_ok=True)
     loinc_db_dir.mkdir(parents=True, exist_ok=True)
     icd10cm_db_dir.mkdir(parents=True, exist_ok=True)
+    icd10pcs_db_dir.mkdir(parents=True, exist_ok=True)
 
     snomed_sqlite = snomed_db_dir / "snomed_20230131.sqlite"
     loinc_sqlite = loinc_db_dir / "loinc_2.83.sqlite"
     icd10cm_sqlite = icd10cm_db_dir / "icd10cm_2027.sqlite"
+    icd10pcs_sqlite = icd10pcs_db_dir / "icd10pcs_2027.sqlite"
     build_snomed_sqlite(data_dir=snomed_raw, sqlite_path=snomed_sqlite)
     build_loinc_sqlite(data_dir=loinc_raw, sqlite_path=loinc_sqlite)
     build_icd10cm_sqlite(data_dir=icd10cm_raw, sqlite_path=icd10cm_sqlite)
+    build_icd10pcs_sqlite(data_dir=icd10pcs_raw, sqlite_path=icd10pcs_sqlite)
 
     emb_a = ConfigurableFakeEmbedder("org/model-a", dim=64)
     emb_b = ConfigurableFakeEmbedder("org/model-b", dim=128)
@@ -836,10 +1006,12 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         build_snomed_vectors(sqlite_path=snomed_sqlite, embedder=emb)
         build_loinc_vectors(sqlite_path=loinc_sqlite, embedder=emb)
         build_icd10cm_vectors(sqlite_path=icd10cm_sqlite, embedder=emb)
+        build_icd10pcs_vectors(sqlite_path=icd10pcs_sqlite, embedder=emb)
 
     snomed_models = discover_vector_dbs("snomed", db_dir=snomed_db_dir)
     loinc_models = discover_vector_dbs("loinc", db_dir=loinc_db_dir)
     icd10cm_models = discover_vector_dbs("icd10cm", db_dir=icd10cm_db_dir)
+    icd10pcs_models = discover_vector_dbs("icd10pcs", db_dir=icd10pcs_db_dir)
     assert {
         m["model_id"]: m["ndim"] for m in snomed_models
     } == {
@@ -858,11 +1030,18 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         "org/model-a": 64,
         "org/model-b": 128,
     }
+    assert {
+        m["model_id"]: m["ndim"] for m in icd10pcs_models
+    } == {
+        "org/model-a": 64,
+        "org/model-b": 128,
+    }
 
     client = KnowledgeDBClient(
         snomed_sqlite_path=snomed_sqlite,
         loinc_sqlite_path=loinc_sqlite,
         icd10cm_sqlite_path=icd10cm_sqlite,
+        icd10pcs_sqlite_path=icd10pcs_sqlite,
         embed_model="org/model-a",
         embedder=emb_a,
         reranker=DeterministicFakeReranker(),
@@ -876,6 +1055,7 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         assert len(models_resp.json()["snomed"]) == 2
         assert len(models_resp.json()["loinc"]) == 2
         assert len(models_resp.json()["icd10cm"]) == 2
+        assert len(models_resp.json()["icd10pcs"]) == 2
 
         r_default = tc.post("/api/v1/snomed/query", json={"text": "diabetes", "k": 2})
         assert r_default.status_code == 200
@@ -917,6 +1097,18 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         assert r_icd_b.status_code == 200
         assert r_icd_b.json()["embed_model"] == "org/model-b"
         assert r_icd_b.json()["results"][0]["code"] == "U07.1"
+
+        r_pcs_b = tc.post(
+            "/api/v1/icd10pcs/query",
+            json={
+                "text": "MRI of Brain",
+                "k": 2,
+                "embed_model": "org/model-b"
+            },
+        )
+        assert r_pcs_b.status_code == 200
+        assert r_pcs_b.json()["embed_model"] == "org/model-b"
+        assert r_pcs_b.json()["results"][0]["code"] == "B030ZZZ"
 
         r_missing = tc.post(
             "/api/v1/snomed/query",
