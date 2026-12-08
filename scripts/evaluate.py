@@ -19,11 +19,11 @@ from knowledge_db.config import DEFAULT_RERANK
 
 
 def evaluate_suite(
-        client: KnowledgeDBClient,
-        cases: dict[str, list[dict[str, Any]]],
-        k: int = 10,
-        rerank: bool = DEFAULT_RERANK,
-        targets: tuple[str, ...] = ("snomed", "loinc", "icd10cm", "icd10pcs"),
+    client: KnowledgeDBClient,
+    cases: dict[str, list[dict[str, Any]]],
+    k: int = 10,
+    rerank: bool = DEFAULT_RERANK,
+    targets: tuple[str, ...] = ("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm"),
 ) -> dict[str, Any]:
     summary: dict[str, Any] = {}
     if "snomed" in targets:
@@ -34,6 +34,8 @@ def evaluate_suite(
         client.icd10cm._ensure_loaded()
     if "icd10pcs" in targets:
         client.icd10pcs._ensure_loaded()
+    if "rxnorm" in targets:
+        client.rxnorm._ensure_loaded()
     if hasattr(client.embedder, "load"):
         client.embedder.load()
     if rerank and hasattr(client.reranker, "load"):
@@ -56,8 +58,10 @@ def evaluate_suite(
                 res = client.query_loinc(case["query"], k=k, rerank=rerank)
             elif domain == "icd10cm":
                 res = client.query_icd10cm(case["query"], k=k, rerank=rerank)
-            else:
+            elif domain == "icd10pcs":
                 res = client.query_icd10pcs(case["query"], k=k, rerank=rerank)
+            else:
+                res = client.query_rxnorm(case["query"], k=k, rerank=rerank)
             dt_ms = (time.monotonic() - t0) * 1000.0
             latencies_ms.append(dt_ms)
 
@@ -75,7 +79,8 @@ def evaluate_suite(
             top_label = ""
             if res:
                 top_label = (res[0].get("preferred_term") or res[0].get("long_common_name") or
-                             res[0].get("desc") or res[0].get("long_desc", ""))
+                             res[0].get("desc") or res[0].get("long_desc") or
+                             res[0].get("name", ""))
             details.append({
                 "id": case["id"],
                 "lang": case["lang"],
@@ -110,7 +115,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm"),
         default="all",
     )
     parser.add_argument("-k", type=int, default=10)
@@ -123,7 +128,7 @@ def main() -> None:
     parser.add_argument("--rerank-model", default=None, help="Reranker model ID to use")
     args = parser.parse_args()
 
-    targets = (("snomed", "loinc", "icd10cm", "icd10pcs") if args.target == "all" else
+    targets = (("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm") if args.target == "all" else
                (args.target,))
     cases = json.loads(args.suite.read_text(encoding="utf-8"))
     client = KnowledgeDBClient(embed_model=args.embed_model, rerank_model=args.rerank_model)

@@ -36,6 +36,12 @@ ICD10PCS_SQLITE_PATH = ICD10PCS_DB_DIR / "icd10pcs_2027.sqlite"
 ICD10PCS_USEARCH_PATH = ICD10PCS_DB_DIR / "icd10pcs_2027.usearch"
 ICD10PCS_VECTORS_PATH = ICD10PCS_DB_DIR / "icd10pcs_2027.vectors.f16.npy"
 
+RXNORM_DATA_DIR = ROOT_DIR / "RxNORM" / "data"
+RXNORM_DB_DIR = ROOT_DIR / "RxNORM" / "db"
+RXNORM_SQLITE_PATH = RXNORM_DB_DIR / "rxnorm_20261207.sqlite"
+RXNORM_USEARCH_PATH = RXNORM_DB_DIR / "rxnorm_20261207.usearch"
+RXNORM_VECTORS_PATH = RXNORM_DB_DIR / "rxnorm_20261207.vectors.f16.npy"
+
 MODELS_DIR = pathlib.Path(os.environ.get("KNOWLEDGE_DB_MODELS_DIR", str(ROOT_DIR / "models")))
 
 DEFAULT_EMBED_MODEL_ID = "Alibaba-NLP/gte-multilingual-base"
@@ -82,12 +88,19 @@ ICD10PCS_RERANK_INSTRUCTION = (
     "Determine whether the ICD-10-PCS procedure code and description accurately represent "
     "the inpatient procedure, body part, approach, device, or clinical intervention in the "
     "user query (supporting English and Traditional Chinese).")
+RXNORM_QUERY_INSTRUCTION = (
+    "Given a medication, active ingredient, brand name, clinical drug, dose form, "
+    "or NDC query (in English or Traditional Chinese), retrieve the matching RxNorm concept.")
+RXNORM_RERANK_INSTRUCTION = (
+    "Determine whether the RxNorm drug, ingredient, brand name, or dose form concept "
+    "accurately matches the medication query (supporting English and Traditional Chinese).")
 
 _TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
     "snomed": ("snomed_20261201", SNOMED_DB_DIR),
     "loinc": ("loinc_2.83", LOINC_DB_DIR),
     "icd10cm": ("icd10cm_2027", ICD10CM_DB_DIR),
     "icd10pcs": ("icd10pcs_2027", ICD10PCS_DB_DIR),
+    "rxnorm": ("rxnorm_20261207", RXNORM_DB_DIR),
 }
 
 

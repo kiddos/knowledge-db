@@ -19,6 +19,8 @@ ICD10-CM/data/
 ICD10-CM/db/
 ICD10-PCS/data/
 ICD10-PCS/db/
+RxNORM/data/
+RxNORM/db/
 *.sqlite
 *.sqlite.tmp
 *.usearch

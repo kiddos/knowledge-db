@@ -15,6 +15,7 @@ from knowledge_db.config import EMBED_DIM
 from knowledge_db.icd10cm.builder import build_icd10cm_sqlite, build_icd10cm_vectors
 from knowledge_db.icd10pcs.builder import build_icd10pcs_sqlite, build_icd10pcs_vectors
 from knowledge_db.loinc.builder import build_loinc_sqlite, build_loinc_vectors
+from knowledge_db.rxnorm.builder import build_rxnorm_sqlite, build_rxnorm_vectors
 from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vectors
 
 
@@ -512,6 +513,96 @@ def _write_icd10pcs_fixture(base_dir: pathlib.Path) -> pathlib.Path:
     return base_dir
 
 
+def _write_rxnorm_fixture(base_dir: pathlib.Path) -> pathlib.Path:
+    rrf_dir = base_dir / "rrf"
+    rrf_dir.mkdir(parents=True, exist_ok=True)
+
+    sab_rows = [
+        "C1|C2|RXNORM_20AA_261207F|RXNORM|RxNorm Vocabulary|RXNORM|20AA_261207F|||2020AA||||0||||||ENG|UTF-8|Y|Y|||",
+        "C3|C4|ATC_2026|ATC|Anatomical Therapeutic Chemical Classification System|ATC|2026_01_28|||2020AA||||0||||||ENG|UTF-8|Y|Y|||",
+        "C5|C6|SNOMEDCT_US_2026_07_31|SNOMEDCT_US|US Edition of SNOMED CT|SNOMEDCT|2026_07_31|||2020AA||||9||||||ENG|UTF-8|Y|Y|||",
+        "C7|C8|MMSL_2026_11_01|MMSL|Multum Drug Database|MMSL|2026_11_01|||2020AA||||1||||||ENG|UTF-8|Y|Y|||",
+    ]
+    (rrf_dir / "RXNSAB.RRF").write_text("\n".join(sab_rows) + "\n", encoding="utf-8")
+
+    def _conso(rxcui: str,
+               rxaui: str,
+               sab: str,
+               tty: str,
+               code: str,
+               text: str,
+               sup: str = "N",
+               cvf: str = "4096") -> str:
+        return f"{rxcui}|ENG||||||{rxaui}||||{sab}|{tty}|{code}|{text}||{sup}|{cvf}|"
+
+    conso_rows = [
+        _conso("161", "1001", "RXNORM", "IN", "161", "acetaminophen", "N", "4096"),
+        _conso("161", "1002", "RXNORM", "SY", "161", "APAP", "N", "4096"),
+        _conso("161", "1003", "ATC", "IN", "N02BE01", "paracetamol", "N", ""),
+        _conso("161", "1004", "SNOMEDCT_US", "PT", "387517004", "Acetaminophen", "N", ""),
+        _conso("161", "1005", "DRUGBANK", "IN", "DB00316", "Acetaminophen", "N", ""),
+        _conso("161", "1006", "MTHSPL", "SU", "362O9ITL9D", "ACETAMINOPHEN", "N", "4096"),
+        _conso("161", "1007", "MMSL", "IN", "m1", "Proprietary Multum Acetaminophen", "N", ""),
+        _conso("198440", "2001", "RXNORM", "SCD", "198440", "acetaminophen 500 MG Oral Tablet", "N",
+               "4096"),
+        _conso("198440", "2002", "RXNORM", "PSN", "198440", "Acetaminophen 500 MG Oral Tablet", "N",
+               "4096"),
+        _conso("198440", "2003", "SNOMEDCT_US", "PT", "322236009",
+               "Acetaminophen 500 mg oral tablet", "N", ""),
+        _conso("153165", "3001", "RXNORM", "BN", "153165", "Lipitor", "N", "4096"),
+        _conso("83367", "4001", "RXNORM", "IN", "83367", "atorvastatin", "N", "4096"),
+        _conso("83367", "4002", "ATC", "IN", "C10AA05", "atorvastatin", "N", ""),
+        _conso("617314", "5001", "RXNORM", "SBD", "617314",
+               "atorvastatin 20 MG Oral Tablet [Lipitor]", "N", "4096"),
+        _conso("617314", "5002", "RXNORM", "PSN", "617314", "Lipitor 20 MG Oral Tablet", "N",
+               "4096"),
+        _conso("99901", "6001", "RXNORM", "PIN", "99901", "acetaminophen sodium", "N", ""),
+        _conso("745679", "7001", "RXNORM", "SCD", "745679",
+               "200 ACTUAT albuterol 0.09 MG/ACTUAT Metered Dose Inhaler", "O", ""),
+    ]
+    (rrf_dir / "RXNCONSO.RRF").write_text("\n".join(conso_rows) + "\n", encoding="utf-8")
+
+    rel_rows = [
+        "198440||CUI|RO|161||CUI|has_ingredient|||RXNORM|||||4096|",
+        "161||CUI|RO|198440||CUI|ingredient_of|||RXNORM|||||4096|",
+        "617314||CUI|RB|153165||CUI|has_tradename|||RXNORM|||||4096|",
+        "153165||CUI|RN|617314||CUI|tradename_of|||RXNORM|||||4096|",
+        "617314||CUI|RO|83367||CUI|has_ingredient|||RXNORM|||||4096|",
+        "83367||CUI|RO|617314||CUI|ingredient_of|||RXNORM|||||4096|",
+    ]
+    (rrf_dir / "RXNREL.RRF").write_text("\n".join(rel_rows) + "\n", encoding="utf-8")
+
+    sat_rows = [
+        "198440|||2001|AUI|198440|||NDC|RXNORM|59050026800|N|4096|",
+        "198440|||2001|AUI|198440|||RXTERM_FORM|RXNORM|Tab|N|4096|",
+        "198440|||2001|AUI|198440|||RXN_AVAILABLE_STRENGTH|RXNORM|500 MG|N|4096|",
+        "198440|||2001|AUI|198440|||RXN_HUMAN_DRUG|RXNORM|US|N|4096|",
+        "617314|||5001|AUI|617314|||NDC|MTHSPL|00071-0156-23|N|4096|",
+        "161|||1005|SCUI|DB00316|||FDA_UNII_CODE|DRUGBANK|362O9ITL9D|N||",
+        "745679|||7001|AUI|745679|||RXN_OBSOLETED|RXNORM|04/06/2020|N||",
+    ]
+    (rrf_dir / "RXNSAT.RRF").write_text("\n".join(sat_rows) + "\n", encoding="utf-8")
+
+    sty_rows = [
+        "161|T109|A1|Organic Chemical|AT1||",
+        "161|T121|A2|Pharmacologic Substance|AT2||",
+        "198440|T200|A3|Clinical Drug|AT3|4096|",
+        "617314|T200|A4|Clinical Drug|AT4|4096|",
+    ]
+    (rrf_dir / "RXNSTY.RRF").write_text("\n".join(sty_rows) + "\n", encoding="utf-8")
+
+    cui_rows = [
+        "88801|RXNORM_10AA|RXNORM_20AA|1|161|",
+    ]
+    (rrf_dir / "RXNCUI.RRF").write_text("\n".join(cui_rows) + "\n", encoding="utf-8")
+
+    arch_rows = [
+        "9001|A9001|Acetaminophen Legacy|27-APR-2020 00:00:00|10-MAR-2005 00:00:00|27-APR-2020 00:00:00|88801||ENG|RXNORM_19AB||RXNORM_19AB|88801|RXNORM|IN|161|",
+    ]
+    (rrf_dir / "RXNATOMARCHIVE.RRF").write_text("\n".join(arch_rows) + "\n", encoding="utf-8")
+    return base_dir
+
+
 @pytest.fixture(scope="module")
 def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBClient:
     root = tmp_path_factory.mktemp("kdb")
@@ -519,6 +610,7 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
     loinc_data = _write_loinc_fixture(root / "loinc_data")
     icd10cm_data = _write_icd10cm_fixture(root / "icd10cm_data")
     icd10pcs_data = _write_icd10pcs_fixture(root / "icd10pcs_data")
+    rxnorm_data = _write_rxnorm_fixture(root / "rxnorm_data")
 
     snomed_sqlite = root / "snomed.sqlite"
     snomed_vecs = root / "snomed.vectors.f16.npy"
@@ -535,6 +627,10 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
     icd10pcs_sqlite = root / "icd10pcs.sqlite"
     icd10pcs_vecs = root / "icd10pcs.vectors.f16.npy"
     icd10pcs_usearch = root / "icd10pcs.usearch"
+
+    rxnorm_sqlite = root / "rxnorm.sqlite"
+    rxnorm_vecs = root / "rxnorm.vectors.f16.npy"
+    rxnorm_usearch = root / "rxnorm.usearch"
 
     embedder = DeterministicFakeEmbedder()
     reranker = DeterministicFakeReranker()
@@ -579,6 +675,16 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
         chunk_size=16,
     )
 
+    build_rxnorm_sqlite(data_dir=rxnorm_data, sqlite_path=rxnorm_sqlite)
+    build_rxnorm_vectors(
+        sqlite_path=rxnorm_sqlite,
+        vectors_path=rxnorm_vecs,
+        usearch_path=rxnorm_usearch,
+        embedder=embedder,
+        batch_size=8,
+        chunk_size=16,
+    )
+
     return KnowledgeDBClient(
         snomed_sqlite_path=snomed_sqlite,
         snomed_usearch_path=snomed_usearch,
@@ -592,6 +698,9 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
         icd10pcs_sqlite_path=icd10pcs_sqlite,
         icd10pcs_usearch_path=icd10pcs_usearch,
         icd10pcs_vectors_path=icd10pcs_vecs,
+        rxnorm_sqlite_path=rxnorm_sqlite,
+        rxnorm_usearch_path=rxnorm_usearch,
+        rxnorm_vectors_path=rxnorm_vecs,
         embedder=embedder,
         reranker=reranker,
     )
@@ -778,6 +887,64 @@ def test_icd10pcs_query_filters_range_and_addenda(built_test_client: KnowledgeDB
     assert {r["code"] for r in adds["results"]} == {"X2F", "X2F63QC"}
 
 
+def test_rxnorm_query_filters_ndc_relations_and_maps(built_test_client: KnowledgeDBClient) -> None:
+    stats = built_test_client.rxnorm.stats()
+    assert stats["total_concepts"] == 7
+    assert stats["active_concepts"] == 6
+    assert stats["prescribable_concepts"] == 5
+    assert stats["ndc_links"] == 2
+    assert stats["vectors"] == 6
+
+    # Obsolete concept 745679 must not appear in active search results
+    obs_search = built_test_client.query_rxnorm("albuterol Metered Dose Inhaler", k=5)
+    assert all(r["code"] != "745679" for r in obs_search)
+
+    # Exact RxCUI, ATC, UNII, and NDC search
+    assert built_test_client.query_rxnorm("198440", k=2)[0]["code"] == "198440"
+    assert built_test_client.query_rxnorm("N02BE01", k=2)[0]["code"] == "161"
+    assert built_test_client.query_rxnorm("362O9ITL9D", k=2)[0]["code"] == "161"
+    assert built_test_client.query_rxnorm("00071-0156-23", k=2)[0]["code"] == "617314"
+
+    # Filters: tty, prescribable_only, is_brand, has_ndc
+    pin_hits = built_test_client.query_rxnorm("acetaminophen", prescribable_only=False, k=3)
+    assert [r["code"] for r in pin_hits] == ["99901"]
+    brand_hits = built_test_client.query_rxnorm("Lipitor", is_brand=True, has_ndc=True, k=3)
+    assert [r["code"] for r in brand_hits] == ["617314"]
+
+    # Code inspection & proprietary SRL > 0 exclusion (MMSL must not be stored)
+    info = built_test_client.rxnorm.get_code("161")
+    assert info is not None
+    assert "MMSL" not in info["external_maps"]
+    assert info["external_maps"]["ATC"][0]["code"] == "N02BE01"
+    assert info["external_maps"]["SNOMEDCT_US"][0]["code"] == "387517004"
+
+    # Obsolete concept inspection & retired/merged history lookup
+    obs_info = built_test_client.rxnorm.get_code("745679")
+    assert obs_info is not None
+    assert obs_info["is_active"] is False
+    assert obs_info["obsoleted_date"] == "04/06/2020"
+
+    hist_info = built_test_client.rxnorm.get_code("88801")
+    assert hist_info is not None
+    assert hist_info["found_in_history"] is True
+    assert hist_info["merged_to"][0]["rxcui"] == "161"
+
+    # Relations, NDC normalization, SNOMED & ATC reverse maps
+    rels = built_test_client.rxnorm.get_relations("617314")
+    assert rels is not None
+    assert rels["by_rela"]["has_tradename"][0]["rxcui"] == "153165"
+    assert rels["by_rela"]["has_ingredient"][0]["rxcui"] == "83367"
+
+    ndc_res = built_test_client.rxnorm.lookup_ndc("00071-0156-23")
+    assert ndc_res["ndc11"] == "00071015623"
+    assert ndc_res["results"][0]["rxcui"] == "617314"
+
+    sct_maps = built_test_client.rxnorm.lookup_by_snomed("387517004")
+    assert sct_maps[0]["rxcui"] == "161"
+    atc_maps = built_test_client.rxnorm.lookup_by_atc("C10AA")
+    assert atc_maps[0]["rxcui"] == "83367"
+
+
 def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
     app = create_app(client=built_test_client)
     with TestClient(app) as tc:
@@ -787,6 +954,7 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert health.json()["loinc_ready"] is True
         assert health.json()["icd10cm_ready"] is True
         assert health.json()["icd10pcs_ready"] is True
+        assert health.json()["rxnorm_ready"] is True
 
         r1 = tc.post("/snomed/query", json={"text": "44054006", "k": 2})
         assert r1.status_code == 200
@@ -808,6 +976,8 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert stats.json()["loinc"]["total_terms"] == 4
         assert stats.json()["icd10cm"]["indexed_nodes"] == 8
         assert stats.json()["icd10pcs"]["total_records"] == 12
+        assert stats["rxnorm"]["active_concepts"] if False else stats.json(
+        )["rxnorm"]["active_concepts"] == 6
 
         r3 = tc.post("/icd10cm/query", json={"text": "E11.9", "k": 2})
         assert r3.status_code == 200
@@ -818,6 +988,11 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert r4.status_code == 200
         assert r4.json()["terminology"] == "ICD-10-PCS"
         assert r4.json()["results"][0]["code"] == "0DTJ0ZZ"
+
+        r5 = tc.post("/rxnorm/query", json={"text": "acetaminophen", "k": 2})
+        assert r5.status_code == 200
+        assert r5.json()["terminology"] == "RxNorm"
+        assert r5.json()["results"][0]["code"] == "161"
 
         assert tc.get("/api/v1/snomed/concepts/44054006").status_code == 200
         assert tc.get("/api/v1/snomed/concepts/44054006/hierarchy").status_code == 200
@@ -839,10 +1014,20 @@ def test_fastapi_endpoints(built_test_client: KnowledgeDBClient) -> None:
         assert tc.get("/api/v1/icd10pcs/range?start=0210&end=0270").json()["count"] == 3
         assert tc.get("/api/v1/icd10pcs/addenda?section=0").json()["count"] == 1
         assert tc.get("/api/v1/icd10pcs/codes/ZZZZZZZ").status_code == 404
+        assert tc.get("/api/v1/rxnorm/codes/161").status_code == 200
+        assert tc.get("/api/v1/rxnorm/codes/88801").json()["merged_to"][0]["rxcui"] == "161"
+        assert tc.get("/api/v1/rxnorm/codes/617314/relations").json(
+        )["by_rela"]["has_tradename"][0]["rxcui"] == "153165"
+        assert tc.get("/api/v1/rxnorm/ndc/00071-0156-23").json()["results"][0]["rxcui"] == "617314"
+        assert tc.get("/api/v1/rxnorm/ndc/BADNDC").status_code == 422
+        assert tc.get("/api/v1/rxnorm/maps/snomed/387517004").json()["results"][0]["rxcui"] == "161"
+        assert tc.get("/api/v1/rxnorm/maps/atc/N02BE01").json()["results"][0]["rxcui"] == "161"
+        assert tc.get("/api/v1/rxnorm/codes/999999999").status_code == 404
         assert tc.post("/snomed/query", json={"text": "   ", "k": 5}).status_code == 422
         assert tc.post("/snomed/query", json={"text": "diabetes", "k": 0}).status_code == 422
         assert tc.post("/icd10cm/query", json={"text": "   ", "k": 5}).status_code == 422
         assert tc.post("/icd10pcs/query", json={"text": "   ", "k": 5}).status_code == 422
+        assert tc.post("/rxnorm/query", json={"text": "   ", "k": 5}).status_code == 422
 
 
 def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
@@ -878,11 +1063,17 @@ def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
             "query": "Resection of Appendix Open Approach",
             "expected_any": ["0DTJ0ZZ"],
         }],
+        "rxnorm": [{
+            "id": "rxnorm_acetaminophen",
+            "lang": "en",
+            "query": "acetaminophen",
+            "expected_any": ["161"],
+        }],
     }
     report = run_cpu_benchmark(
         built_test_client,
         cases,
-        targets=("snomed", "loinc", "icd10cm", "icd10pcs"),
+        targets=("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm"),
         modes=(False, True),
         k=3,
         warmup_queries=1,
@@ -893,7 +1084,7 @@ def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
     assert "load_times_ms" in report
     for mode_key in ("no_rerank", "rerank"):
         assert mode_key in report["results"]
-        for domain in ("snomed", "loinc", "icd10cm", "icd10pcs"):
+        for domain in ("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm"):
             stats = report["results"][mode_key][domain]
             assert stats["unique_queries"] == 1
             assert stats["measured_runs"] == 1
@@ -980,23 +1171,28 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
     loinc_raw = _write_loinc_fixture(tmp_path / "loinc_raw")
     icd10cm_raw = _write_icd10cm_fixture(tmp_path / "icd10cm_raw")
     icd10pcs_raw = _write_icd10pcs_fixture(tmp_path / "icd10pcs_raw")
+    rxnorm_raw = _write_rxnorm_fixture(tmp_path / "rxnorm_raw")
     snomed_db_dir = tmp_path / "snomed_db"
     loinc_db_dir = tmp_path / "loinc_db"
     icd10cm_db_dir = tmp_path / "icd10cm_db"
     icd10pcs_db_dir = tmp_path / "icd10pcs_db"
+    rxnorm_db_dir = tmp_path / "rxnorm_db"
     snomed_db_dir.mkdir(parents=True, exist_ok=True)
     loinc_db_dir.mkdir(parents=True, exist_ok=True)
     icd10cm_db_dir.mkdir(parents=True, exist_ok=True)
     icd10pcs_db_dir.mkdir(parents=True, exist_ok=True)
+    rxnorm_db_dir.mkdir(parents=True, exist_ok=True)
 
     snomed_sqlite = snomed_db_dir / "snomed_20230131.sqlite"
     loinc_sqlite = loinc_db_dir / "loinc_2.83.sqlite"
     icd10cm_sqlite = icd10cm_db_dir / "icd10cm_2027.sqlite"
     icd10pcs_sqlite = icd10pcs_db_dir / "icd10pcs_2027.sqlite"
+    rxnorm_sqlite = rxnorm_db_dir / "rxnorm_20261207.sqlite"
     build_snomed_sqlite(data_dir=snomed_raw, sqlite_path=snomed_sqlite)
     build_loinc_sqlite(data_dir=loinc_raw, sqlite_path=loinc_sqlite)
     build_icd10cm_sqlite(data_dir=icd10cm_raw, sqlite_path=icd10cm_sqlite)
     build_icd10pcs_sqlite(data_dir=icd10pcs_raw, sqlite_path=icd10pcs_sqlite)
+    build_rxnorm_sqlite(data_dir=rxnorm_raw, sqlite_path=rxnorm_sqlite)
 
     emb_a = ConfigurableFakeEmbedder("org/model-a", dim=64)
     emb_b = ConfigurableFakeEmbedder("org/model-b", dim=128)
@@ -1007,11 +1203,13 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         build_loinc_vectors(sqlite_path=loinc_sqlite, embedder=emb)
         build_icd10cm_vectors(sqlite_path=icd10cm_sqlite, embedder=emb)
         build_icd10pcs_vectors(sqlite_path=icd10pcs_sqlite, embedder=emb)
+        build_rxnorm_vectors(sqlite_path=rxnorm_sqlite, embedder=emb)
 
     snomed_models = discover_vector_dbs("snomed", db_dir=snomed_db_dir)
     loinc_models = discover_vector_dbs("loinc", db_dir=loinc_db_dir)
     icd10cm_models = discover_vector_dbs("icd10cm", db_dir=icd10cm_db_dir)
     icd10pcs_models = discover_vector_dbs("icd10pcs", db_dir=icd10pcs_db_dir)
+    rxnorm_models = discover_vector_dbs("rxnorm", db_dir=rxnorm_db_dir)
     assert {
         m["model_id"]: m["ndim"] for m in snomed_models
     } == {
@@ -1036,12 +1234,19 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         "org/model-a": 64,
         "org/model-b": 128,
     }
+    assert {
+        m["model_id"]: m["ndim"] for m in rxnorm_models
+    } == {
+        "org/model-a": 64,
+        "org/model-b": 128,
+    }
 
     client = KnowledgeDBClient(
         snomed_sqlite_path=snomed_sqlite,
         loinc_sqlite_path=loinc_sqlite,
         icd10cm_sqlite_path=icd10cm_sqlite,
         icd10pcs_sqlite_path=icd10pcs_sqlite,
+        rxnorm_sqlite_path=rxnorm_sqlite,
         embed_model="org/model-a",
         embedder=emb_a,
         reranker=DeterministicFakeReranker(),
@@ -1056,6 +1261,7 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         assert len(models_resp.json()["loinc"]) == 2
         assert len(models_resp.json()["icd10cm"]) == 2
         assert len(models_resp.json()["icd10pcs"]) == 2
+        assert len(models_resp.json()["rxnorm"]) == 2
 
         r_default = tc.post("/api/v1/snomed/query", json={"text": "diabetes", "k": 2})
         assert r_default.status_code == 200
@@ -1110,6 +1316,18 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         assert r_pcs_b.json()["embed_model"] == "org/model-b"
         assert r_pcs_b.json()["results"][0]["code"] == "B030ZZZ"
 
+        r_rx_b = tc.post(
+            "/api/v1/rxnorm/query",
+            json={
+                "text": "Lipitor",
+                "k": 2,
+                "embed_model": "org/model-b"
+            },
+        )
+        assert r_rx_b.status_code == 200
+        assert r_rx_b.json()["embed_model"] == "org/model-b"
+        assert r_rx_b.json()["results"][0]["code"] == "153165"
+
         r_missing = tc.post(
             "/api/v1/snomed/query",
             json={
@@ -1157,3 +1375,34 @@ def test_reranker_factory_and_logits() -> None:
     probs_2col = _logits_to_probs(np.array([[0.0, 0.0], [-1.0, 1.0]], dtype=np.float32))
     assert abs(probs_2col[0] - 0.5) < 1e-6
     assert probs_2col[1] > 0.85
+
+
+def test_configure_hf_ssl_verification() -> None:
+    import ssl
+    import subprocess
+    import sys
+
+    import huggingface_hub.constants as hf_constants
+    from huggingface_hub.utils._http import get_session
+
+    from knowledge_db.embeddings import configure_hf_ssl_verification
+
+    try:
+        configure_hf_ssl_verification(verify=False)
+        assert hf_constants.HF_HUB_DISABLE_XET is True
+        session = get_session()
+        assert session._transport._pool._ssl_context.verify_mode == ssl.CERT_NONE
+    finally:
+        configure_hf_ssl_verification(verify=True)
+        assert hf_constants.HF_HUB_DISABLE_XET is False
+        restored = get_session()
+        assert restored._transport._pool._ssl_context.verify_mode == ssl.CERT_REQUIRED
+
+    help_proc = subprocess.run(
+        [sys.executable, "scripts/serve.py", "--help"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "--ignore-ssl" in help_proc.stdout
+    assert "--insecure" in help_proc.stdout

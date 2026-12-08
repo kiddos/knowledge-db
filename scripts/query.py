@@ -19,9 +19,10 @@ from knowledge_db.config import DEFAULT_RERANK
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=
-        "Query SNOMED-CT, LOINC, ICD-10-CM, or ICD-10-PCS top-k codes from the built knowledge DB.")
+        "Query SNOMED-CT, LOINC, ICD-10-CM, ICD-10-PCS, or RxNorm top-k codes from the built knowledge DB."
+    )
     parser.add_argument("target",
-                        choices=("snomed", "loinc", "icd10cm", "icd10pcs"),
+                        choices=("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm"),
                         help="Terminology to query")
     parser.add_argument("text", help="English or Traditional Chinese query text")
     parser.add_argument("-k", type=int, default=10, help="Number of results to return")
@@ -56,6 +57,21 @@ def main() -> None:
                         action="store_true",
                         default=None,
                         help="ICD-10-CM/PCS filter to leaf/valid billable codes")
+    parser.add_argument("--tty",
+                        default=None,
+                        help="RxNorm Term Type filter (e.g. IN, BN, SCD, SBD)")
+    parser.add_argument("--prescribable-only",
+                        action="store_true",
+                        default=None,
+                        help="RxNorm filter to Current Prescribable Content (CVF=4096)")
+    parser.add_argument("--is-brand",
+                        action="store_true",
+                        default=None,
+                        help="RxNorm filter to branded concepts")
+    parser.add_argument("--has-ndc",
+                        action="store_true",
+                        default=None,
+                        help="RxNorm filter to concepts with linked NDCs")
     parser.add_argument("--embed-model", default=None, help="Embedding model ID / vector DB")
     parser.add_argument("--rerank-model", default=None, help="Reranker model ID to use")
     args = parser.parse_args()
@@ -87,7 +103,7 @@ def main() -> None:
             billable_only=args.billable_only,
             rerank=args.rerank,
         )
-    else:
+    elif args.target == "icd10pcs":
         results = client.query_icd10pcs(
             text=args.text,
             k=args.k,
@@ -97,6 +113,16 @@ def main() -> None:
             root_operation=args.root_operation,
             approach=args.approach,
             billable_only=args.billable_only,
+            rerank=args.rerank,
+        )
+    else:
+        results = client.query_rxnorm(
+            text=args.text,
+            k=args.k,
+            tty=args.tty,
+            prescribable_only=args.prescribable_only,
+            is_brand=args.is_brand,
+            has_ndc=args.has_ndc,
             rerank=args.rerank,
         )
     print(json.dumps(results, indent=2, ensure_ascii=False))

@@ -158,6 +158,33 @@ class Icd10pcsQueryRequest(BaseModel):
     )
 
 
+class RxnormQueryRequest(BaseModel):
+    text: str = Field(..., min_length=1, description="English or Traditional Chinese query text")
+    k: int = Field(DEFAULT_TOP_K, ge=1, le=MAX_TOP_K, description="Number of top codes to return")
+    tty: str | None = Field(
+        None, description="Optional single RxNorm Term Type filter, e.g. 'IN', 'BN', 'SCD', 'SBD'")
+    ttys: list[str] | None = Field(
+        None, description="Optional list of RxNorm Term Types, e.g. ['SCD', 'SBD']")
+    prescribable_only: bool | None = Field(
+        None, description="Filter to Current Prescribable Content (CVF='4096') when True")
+    is_brand: bool | None = Field(
+        None, description="Filter to branded concepts (BN/SBD/SBDC/SBDF/SBDG/BPCK) when True")
+    has_ndc: bool | None = Field(
+        None, description="Filter to concepts with at least one linked 11-digit NDC when True")
+    rerank: bool = Field(
+        DEFAULT_RERANK,
+        description="Whether to apply optional second-stage cross-encoder reranking",
+    )
+    rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
+                                   ge=1,
+                                   le=120,
+                                   description="Candidate pool size for reranker")
+    embed_model: str | None = Field(
+        None,
+        description="Optional embedding model ID selecting a specific built USearch DB",
+    )
+
+
 class QueryResponse(BaseModel):
     terminology: str
     query: str
@@ -188,12 +215,12 @@ def create_app(
         yield
 
     application = FastAPI(
-        title="SNOMED-CT, LOINC, ICD-10-CM & ICD-10-PCS Bilingual Knowledge Database API",
-        version="0.3.0",
+        title="SNOMED-CT, LOINC, ICD-10-CM, ICD-10-PCS & RxNorm Bilingual Knowledge Database API",
+        version="0.4.0",
         description=(
             "Bilingual (English + Traditional Chinese) hybrid vector + FTS5 + graph/hierarchy "
-            "retrieval API for SNOMED CT (2023-01-31), LOINC (2.83), ICD-10-CM (FY 2027), "
-            "and ICD-10-PCS (FY 2027)."),
+            "retrieval API for SNOMED CT (2026-12-01), LOINC (2.83), ICD-10-CM (FY 2027), "
+            "ICD-10-PCS (FY 2027), and RxNorm (2026-12-07)."),
         lifespan=lifespan,
     )
     if client is not None:
@@ -223,6 +250,8 @@ def create_app(
                 db.icd10cm.sqlite_path.exists() and db.icd10cm.vectors.index_path.exists(),
             "icd10pcs_ready":
                 db.icd10pcs.sqlite_path.exists() and db.icd10pcs.vectors.index_path.exists(),
+            "rxnorm_ready":
+                db.rxnorm.sqlite_path.exists() and db.rxnorm.vectors.index_path.exists(),
             "available_models":
                 db.available_models(),
         }
@@ -238,6 +267,7 @@ def create_app(
             "loinc": db.loinc.stats() if db.loinc.sqlite_path.exists() else None,
             "icd10cm": db.icd10cm.stats() if db.icd10cm.sqlite_path.exists() else None,
             "icd10pcs": db.icd10pcs.stats() if db.icd10pcs.sqlite_path.exists() else None,
+            "rxnorm": db.rxnorm.stats() if db.rxnorm.sqlite_path.exists() else None,
         }
 
     @application.post("/api/v1/snomed/query", response_model=QueryResponse)
@@ -378,6 +408,41 @@ def create_app(
 
     application.add_api_route("/icd10pcs/query",
                               query_icd10pcs,
+                              methods=["POST"],
+                              response_model=QueryResponse)
+
+    @application.post("/api/v1/rxnorm/query", response_model=QueryResponse)
+    def query_rxnorm(
+        req: RxnormQueryRequest, db: KnowledgeDBClient = Depends(get_client)) -> QueryResponse:
+        if not req.text.strip():
+            raise HTTPException(status_code=422, detail="text must not be blank")
+        try:
+            results = db.query_rxnorm(
+                text=req.text,
+                k=req.k,
+                tty=req.tty,
+                ttys=req.ttys,
+                prescribable_only=req.prescribable_only,
+                is_brand=req.is_brand,
+                has_ndc=req.has_ndc,
+                rerank=req.rerank,
+                rerank_candidates=req.rerank_candidates,
+                embed_model=req.embed_model,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return QueryResponse(
+            terminology="RxNorm",
+            query=req.text,
+            k=req.k,
+            reranked=req.rerank,
+            embed_model=req.embed_model or db.embed_model_id,
+            count=len(results),
+            results=results,
+        )
+
+    application.add_api_route("/rxnorm/query",
+                              query_rxnorm,
                               methods=["POST"],
                               response_model=QueryResponse)
 
@@ -537,6 +602,55 @@ def create_app(
             db: KnowledgeDBClient = Depends(get_client),
     ) -> dict[str, Any]:
         return db.icd10pcs.list_addenda(section=section, limit=limit)
+
+    @application.get("/api/v1/rxnorm/codes/{rxcui}")
+    def get_rxnorm_code(rxcui: str, db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
+        code_info = db.rxnorm.get_code(rxcui)
+        if code_info is None:
+            raise HTTPException(status_code=404, detail=f"RxNorm RxCUI {rxcui!r} not found")
+        return code_info
+
+    @application.get("/api/v1/rxnorm/codes/{rxcui}/relations")
+    def get_rxnorm_relations(
+            rxcui: str,
+            rela: str | None = Query(None,
+                                     description="Optional RELA filter, e.g. 'has_ingredient'"),
+            limit: int = Query(100, ge=1, le=500),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        rels = db.rxnorm.get_relations(rxcui, rela=rela, limit=limit)
+        if rels is None:
+            raise HTTPException(status_code=404, detail=f"RxNorm RxCUI {rxcui!r} not found")
+        return rels
+
+    @application.get("/api/v1/rxnorm/ndc/{ndc}")
+    def lookup_rxnorm_ndc(
+            ndc: str,
+            limit: int = Query(50, ge=1, le=200),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        try:
+            return db.rxnorm.lookup_ndc(ndc, limit=limit)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/api/v1/rxnorm/maps/snomed/{sctid}")
+    def lookup_rxnorm_by_snomed(
+            sctid: str,
+            limit: int = Query(50, ge=1, le=200),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        matches = db.rxnorm.lookup_by_snomed(sctid, limit=limit)
+        return {"snomed_id": sctid, "count": len(matches), "results": matches}
+
+    @application.get("/api/v1/rxnorm/maps/atc/{atc_code}")
+    def lookup_rxnorm_by_atc(
+            atc_code: str,
+            limit: int = Query(50, ge=1, le=200),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        matches = db.rxnorm.lookup_by_atc(atc_code, limit=limit)
+        return {"atc_code": atc_code, "count": len(matches), "results": matches}
 
     return application
 

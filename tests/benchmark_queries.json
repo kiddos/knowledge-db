@@ -876,5 +876,91 @@
       "query": "0DT",
       "expected_any": ["0DT"]
     }
+  ],
+  "rxnorm": [
+    {
+      "id": "rxnorm_acetaminophen_en",
+      "lang": "en",
+      "query": "acetaminophen",
+      "expected_any": ["161"]
+    },
+    {
+      "id": "rxnorm_acetaminophen_zh",
+      "lang": "zh-TW",
+      "query": "乙醯胺酚",
+      "expected_any": ["161"]
+    },
+    {
+      "id": "rxnorm_paracetamol_zh",
+      "lang": "zh-TW",
+      "query": "普拿疼",
+      "expected_any": ["161", "198440"]
+    },
+    {
+      "id": "rxnorm_metformin_en",
+      "lang": "en",
+      "query": "metformin hydrochloride 500 mg oral tablet",
+      "expected_any": ["861007", "6809"]
+    },
+    {
+      "id": "rxnorm_metformin_zh",
+      "lang": "zh-TW",
+      "query": "二甲雙胍",
+      "expected_any": ["6809", "861007"]
+    },
+    {
+      "id": "rxnorm_atorvastatin_zh",
+      "lang": "zh-TW",
+      "query": "立普妥",
+      "expected_any": ["153165", "83367", "617314"]
+    },
+    {
+      "id": "rxnorm_lipitor_en",
+      "lang": "en",
+      "query": "Lipitor",
+      "expected_any": ["153165"]
+    },
+    {
+      "id": "rxnorm_amoxicillin_en",
+      "lang": "en",
+      "query": "amoxicillin",
+      "expected_any": ["723"]
+    },
+    {
+      "id": "rxnorm_amoxicillin_zh",
+      "lang": "zh-TW",
+      "query": "安莫西林",
+      "expected_any": ["723"]
+    },
+    {
+      "id": "rxnorm_aspirin_zh",
+      "lang": "zh-TW",
+      "query": "阿斯匹靈",
+      "expected_any": ["1191"]
+    },
+    {
+      "id": "rxnorm_insulin_glargine_zh",
+      "lang": "zh-TW",
+      "query": "甘精胰島素",
+      "expected_any": ["274783"]
+    },
+    {
+      "id": "rxnorm_exact_rxcui",
+      "lang": "code",
+      "query": "198440",
+      "expected_any": ["198440"]
+    },
+    {
+      "id": "rxnorm_exact_ndc",
+      "lang": "code",
+      "query": "00093-5059-10",
+      "expected_any": ["617310"]
+    },
+    {
+      "id": "rxnorm_exact_atc",
+      "lang": "code",
+      "query": "N02BE01",
+      "expected_any": ["161"]
+    }
   ]
 }
