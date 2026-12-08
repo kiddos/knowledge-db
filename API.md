@@ -37,6 +37,13 @@ Interactive OpenAPI / Swagger UI is available at `http://127.0.0.1:8000/docs`.
   - [`GET /api/v1/icd10pcs/codes/{code}/hierarchy`](#get-apiv1icd10pcscodescodehierarchy)
   - [`GET /api/v1/icd10pcs/range`](#get-apiv1icd10pcsrange)
   - [`GET /api/v1/icd10pcs/addenda`](#get-apiv1icd10pcsaddenda)
+- [RxNorm](#rxnorm)
+  - [`POST /api/v1/rxnorm/query`](#post-apiv1rxnormquery)
+  - [`GET /api/v1/rxnorm/codes/{rxcui}`](#get-apiv1rxnormcodesrxcui)
+  - [`GET /api/v1/rxnorm/codes/{rxcui}/relations`](#get-apiv1rxnormcodesrxcuirelations)
+  - [`GET /api/v1/rxnorm/ndc/{ndc}`](#get-apiv1rxnormndcndc)
+  - [`GET /api/v1/rxnorm/maps/snomed/{sctid}`](#get-apiv1rxnormmapssnomedsctid)
+  - [`GET /api/v1/rxnorm/maps/atc/{atc_code}`](#get-apiv1rxnormmapsatcatc_code)
 - [Error Responses](#error-responses)
 
 ---
@@ -58,6 +65,7 @@ Returns service health, active embedding/reranker models, database readiness fla
   "loinc_ready": true,
   "icd10cm_ready": true,
   "icd10pcs_ready": true,
+  "rxnorm_ready": true,
   "available_models": {
     "default_embed_model": "Alibaba-NLP/gte-multilingual-base",
     "snomed": [
@@ -121,6 +129,16 @@ Returns service health, active embedding/reranker models, database readiness fla
         "vectors_path": "/storage/knowledge-db/ICD10-PCS/db/icd10pcs_2027.NeuML__pubmedbert-base-embeddings.vectors.f16.npy",
         "ndim": 768,
         "count": 80271,
+        "legacy": false
+      }
+    ],
+    "rxnorm": [
+      {
+        "model_id": "Alibaba-NLP/gte-multilingual-base",
+        "usearch_path": "/storage/knowledge-db/RxNORM/db/rxnorm_20261207.Alibaba-NLP__gte-multilingual-base.usearch",
+        "vectors_path": "/storage/knowledge-db/RxNORM/db/rxnorm_20261207.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy",
+        "ndim": 768,
+        "count": 125553,
         "legacy": false
       }
     ]
@@ -202,6 +220,16 @@ Lists the default embedding model and all built USearch vector indexes per termi
       "count": 80271,
       "legacy": false
     }
+  ],
+  "rxnorm": [
+    {
+      "model_id": "Alibaba-NLP/gte-multilingual-base",
+      "usearch_path": "/storage/knowledge-db/RxNORM/db/rxnorm_20261207.Alibaba-NLP__gte-multilingual-base.usearch",
+      "vectors_path": "/storage/knowledge-db/RxNORM/db/rxnorm_20261207.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy",
+      "ndim": 768,
+      "count": 125553,
+      "legacy": false
+    }
   ]
 }
 ```
@@ -210,7 +238,7 @@ Lists the default embedding model and all built USearch vector indexes per termi
 
 ### `GET /api/v1/stats`
 
-Returns summary counts and distributions for SNOMED-CT, LOINC, ICD-10-CM, and ICD-10-PCS.
+Returns summary counts and distributions for SNOMED-CT, LOINC, ICD-10-CM, ICD-10-PCS, and RxNorm.
 
 **Response (`200 OK`)** *(abbreviated `branches` list)*
 
@@ -298,6 +326,29 @@ Returns summary counts and distributions for SNOMED-CT, LOINC, ICD-10-CM, and IC
     "total_records": 80271,
     "addenda_rows": 95,
     "vectors": 80271
+  },
+  "rxnorm": {
+    "release_version": "RXNORM_20AA_261207F",
+    "total_concepts": 230946,
+    "active_concepts": 125553,
+    "prescribable_concepts": 82013,
+    "ndc_links": 527638,
+    "rel_edges": 1690010,
+    "vectors": 125553,
+    "tty_counts": [
+      {
+        "tty": "SCD",
+        "count": 17669
+      },
+      {
+        "tty": "IN",
+        "count": 14732
+      },
+      {
+        "tty": "SCDC",
+        "count": 14459
+      }
+    ]
   }
 }
 ```
@@ -1582,11 +1633,371 @@ Lists FY 2027 ICD-10-PCS Order File addenda additions (`order_addenda_2027.txt`)
 
 ---
 
+## RxNorm
+
+### `POST /api/v1/rxnorm/query`
+
+Alias: `POST /rxnorm/query`
+
+Hybrid bilingual (English / Traditional Chinese) search over active `SAB='RXNORM'` (`SUPPRESS='N'`) concepts, supporting exact matching on `RXCUI`, normalized 11-digit or hyphenated `NDC`, `ATC` code, `DrugBank` ID, `FDA_UNII_CODE`, and drug names/synonyms.
+
+**Request Body**
+
+```json
+{
+  "text": "acetaminophen 500 mg tablet",
+  "k": 2,
+  "tty": null,
+  "ttys": null,
+  "prescribable_only": true,
+  "is_brand": null,
+  "has_ndc": null,
+  "rerank": false,
+  "rerank_candidates": 40,
+  "embed_model": null
+}
+```
+
+**Response (`200 OK`)**
+
+```json
+{
+  "terminology": "RxNorm",
+  "query": "acetaminophen 500 mg tablet",
+  "k": 2,
+  "reranked": false,
+  "embed_model": "Alibaba-NLP/gte-multilingual-base",
+  "count": 2,
+  "results": [
+    {
+      "code": "198440",
+      "rxcui": "198440",
+      "tty": "SCD",
+      "name": "acetaminophen 500 MG Oral Tablet",
+      "psn": "acetaminophen 500 MG Oral Tablet",
+      "is_prescribable": true,
+      "is_brand": false,
+      "ndc_count": 2267,
+      "spl_count": 471,
+      "rxterm_form": "Tab",
+      "strength": "500 MG",
+      "atc_codes": [],
+      "snomed_ids": [
+        "322236009"
+      ],
+      "score": 0.097912,
+      "scores": {
+        "dense": 0.97643,
+        "lexical": 14.421143,
+        "rrf": 0.097912,
+        "rerank": null,
+        "exact_match": false
+      }
+    },
+    {
+      "code": "307686",
+      "rxcui": "307686",
+      "tty": "SCD",
+      "name": "acetaminophen 500 MG / caffeine 65 MG Oral Tablet",
+      "psn": "acetaminophen 500 MG / caffeine 65 MG Oral Tablet",
+      "is_prescribable": true,
+      "is_brand": false,
+      "ndc_count": 113,
+      "spl_count": 32,
+      "rxterm_form": "Tab",
+      "strength": "500 MG / 65 MG",
+      "atc_codes": [],
+      "snomed_ids": [
+        "348315009"
+      ],
+      "score": 0.091772,
+      "scores": {
+        "dense": 0.866261,
+        "lexical": 12.895777,
+        "rrf": 0.091772,
+        "rerank": null,
+        "exact_match": false
+      }
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/rxnorm/codes/{rxcui}`
+
+Returns full details for an active or obsolete RxNorm concept (or retired/merged lineage from `RXNCUI`/`RXNCUICHANGES`/`RXNATOMARCHIVE`), including semantic types, synonyms, attributes, normalized 11-digit NDCs, public external mappings (`ATC`, `DRUGBANK`, `MTHSPL`, `SNOMEDCT_US`, `USP`, `VANDF`, `CVX`), and outgoing `rxnorm_rel` graph relations.
+
+**Response (`200 OK`)** *(abbreviated arrays for `GET /api/v1/rxnorm/codes/161`)*
+
+```json
+{
+  "code": "161",
+  "rxcui": "161",
+  "tty": "IN",
+  "name": "acetaminophen",
+  "psn": null,
+  "suppress": "N",
+  "is_active": true,
+  "is_prescribable": true,
+  "is_brand": false,
+  "ndc_count": 0,
+  "spl_count": 0,
+  "rxterm_form": null,
+  "strength": null,
+  "human_drug": false,
+  "vet_drug": false,
+  "obsoleted_date": null,
+  "activated_date": null,
+  "semantic_types": [
+    {
+      "tui": "T109",
+      "sty": "Organic Chemical"
+    },
+    {
+      "tui": "T121",
+      "sty": "Pharmacologic Substance"
+    }
+  ],
+  "synonyms": [],
+  "attributes": {
+    "ATC_LEVEL": [
+      "5"
+    ],
+    "FDA_UNII_CODE": [
+      "362O9ITL9D"
+    ],
+    "SID": [
+      "APRD00252"
+    ]
+  },
+  "ndcs": [],
+  "external_maps": {
+    "ATC": [
+      {
+        "code": "N02BE01",
+        "tty": "IN",
+        "str": "paracetamol",
+        "active": true
+      }
+    ],
+    "SNOMEDCT_US": [
+      {
+        "code": "387517004",
+        "tty": "PT",
+        "str": "Acetaminophen",
+        "active": true,
+        "snomed_preferred_term": "Acetaminophen"
+      }
+    ]
+  },
+  "relations": {
+    "ingredient_of": [
+      {
+        "rxcui": "198440",
+        "tty": "SCD",
+        "name": "acetaminophen 500 MG Oral Tablet",
+        "is_active": true,
+        "is_prescribable": true
+      }
+    ]
+  },
+  "merged_from": []
+}
+```
+
+---
+
+### `GET /api/v1/rxnorm/codes/{rxcui}/relations`
+
+Inspects outgoing `CUI`-to-`CUI` RxNorm drug-graph edges (`has_ingredient`, `ingredient_of`, `has_tradename`, `tradename_of`, `dose_form_of`, `consists_of`, `constitutes`, `isa`, `inverse_isa`, `has_part`, `has_boss`, etc.).
+
+**Query Parameters**: `rela` (`string | null`, optional exact `RELA` filter), `limit` (`1`–`500`, default `100`).
+
+**Response (`200 OK`)** *(for `GET /api/v1/rxnorm/codes/617314/relations?limit=6`)*
+
+```json
+{
+  "rxcui": "617314",
+  "tty": "SBD",
+  "name": "atorvastatin 10 MG Oral Tablet [Lipitor]",
+  "is_active": true,
+  "is_prescribable": true,
+  "total": 8,
+  "count": 6,
+  "by_rela": {
+    "constitutes": [
+      {
+        "rxcui": "597970",
+        "tty": "SCDC",
+        "name": "atorvastatin 10 MG",
+        "is_active": true,
+        "is_prescribable": true
+      },
+      {
+        "rxcui": "617313",
+        "tty": "SBDC",
+        "name": "atorvastatin 10 MG [Lipitor]",
+        "is_active": true,
+        "is_prescribable": true
+      }
+    ],
+    "dose_form_of": [
+      {
+        "rxcui": "317541",
+        "tty": "DF",
+        "name": "Oral Tablet",
+        "is_active": true,
+        "is_prescribable": true
+      }
+    ],
+    "has_tradename": [
+      {
+        "rxcui": "617312",
+        "tty": "SCD",
+        "name": "atorvastatin 10 MG Oral Tablet",
+        "is_active": true,
+        "is_prescribable": true
+      }
+    ],
+    "ingredient_of": [
+      {
+        "rxcui": "153165",
+        "tty": "BN",
+        "name": "Lipitor",
+        "is_active": true,
+        "is_prescribable": true
+      }
+    ],
+    "inverse_isa": [
+      {
+        "rxcui": "1177400",
+        "tty": "SBDG",
+        "name": "Lipitor Oral Product",
+        "is_active": true,
+        "is_prescribable": true
+      }
+    ]
+  },
+  "relations": [
+    {
+      "rel": "RO",
+      "rela": "constitutes",
+      "rxcui": "597970",
+      "tty": "SCDC",
+      "name": "atorvastatin 10 MG",
+      "is_active": true,
+      "is_prescribable": true
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/rxnorm/ndc/{ndc}`
+
+Resolves an 11-digit HIPAA NDC, 12-digit `VANDF` NDC, or hyphenated FDA NDC (e.g. `00093-5059-10`) to RxNorm concepts.
+
+**Query Parameters**: `limit` (`1`–`200`, default `50`).
+
+**Response (`200 OK`)** *(for `GET /api/v1/rxnorm/ndc/00093-5059-10?limit=3`)*
+
+```json
+{
+  "query_ndc": "00093-5059-10",
+  "ndc11": "00093505910",
+  "count": 1,
+  "results": [
+    {
+      "code": "617310",
+      "rxcui": "617310",
+      "tty": "SCD",
+      "name": "atorvastatin 20 MG Oral Tablet",
+      "psn": "atorvastatin calcium 20 MG Oral Tablet",
+      "is_active": true,
+      "is_prescribable": true,
+      "is_brand": false,
+      "ndc11": "00093505910",
+      "raw_ndc": "00093505910",
+      "ndc_sab": "RXNORM",
+      "ndc_active": true
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/rxnorm/maps/snomed/{sctid}`
+
+Reverse-looks up RxNorm concepts linked to a SNOMED CT concept ID.
+
+**Query Parameters**: `limit` (`1`–`200`, default `50`).
+
+**Response (`200 OK`)** *(for `GET /api/v1/rxnorm/maps/snomed/387517004?limit=3`)*
+
+```json
+{
+  "snomed_id": "387517004",
+  "count": 1,
+  "results": [
+    {
+      "code": "161",
+      "rxcui": "161",
+      "tty": "IN",
+      "name": "acetaminophen",
+      "psn": null,
+      "is_active": true,
+      "is_prescribable": true,
+      "ndc_count": 0,
+      "snomed_tty": "PT",
+      "snomed_term": "Acetaminophen"
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/rxnorm/maps/atc/{atc_code}`
+
+Reverse-looks up RxNorm concepts linked to an exact ATC code or ATC prefix (e.g. `N02BE01` or `C10AA`).
+
+**Query Parameters**: `limit` (`1`–`200`, default `50`).
+
+**Response (`200 OK`)** *(for `GET /api/v1/rxnorm/maps/atc/N02BE01?limit=3`)*
+
+```json
+{
+  "atc_code": "N02BE01",
+  "count": 1,
+  "results": [
+    {
+      "code": "161",
+      "rxcui": "161",
+      "tty": "IN",
+      "name": "acetaminophen",
+      "psn": null,
+      "is_active": true,
+      "is_prescribable": true,
+      "ndc_count": 0,
+      "atc_code": "N02BE01",
+      "atc_tty": "IN",
+      "atc_term": "paracetamol"
+    }
+  ]
+}
+```
+
+---
+
 ## Error Responses
 
 ### `404 Not Found`
 
-Returned when a requested SNOMED-CT concept, LOINC code/panel, ICD-10-CM code, ICD-10-PCS code/range, or specified `embed_model` index does not exist.
+Returned when a requested SNOMED-CT concept, LOINC code/panel, ICD-10-CM code, ICD-10-PCS code/range, RxNorm `RxCUI`, or specified `embed_model` index does not exist.
 
 ```json
 {
@@ -1596,7 +2007,7 @@ Returned when a requested SNOMED-CT concept, LOINC code/panel, ICD-10-CM code, I
 
 ### `422 Unprocessable Entity`
 
-Returned when request validation fails (for example, a blank `text` or `q` parameter, an invalid ICD-10-PCS range where `start > end`, or out-of-range `k` / `limit` / `max_depth`).
+Returned when request validation fails (for example, a blank `text` or `q` parameter, an invalid ICD-10-PCS range where `start > end`, an invalid RxNorm `NDC` format, or out-of-range `k` / `limit` / `max_depth`).
 
 ```json
 {

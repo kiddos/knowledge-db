@@ -1,6 +1,6 @@
-# Bilingual SNOMED-CT, LOINC, ICD-10-CM & ICD-10-PCS Knowledge Databases and Query API
+# Bilingual SNOMED-CT, LOINC, ICD-10-CM, ICD-10-PCS & RxNorm Knowledge Databases and Query API
 
-Embedded hybrid knowledge databases (SQLite relational/graph + FTS5 lexical + USearch `float16` dense vectors) and FastAPI query service for **SNOMED CT International Edition (2026-12-01)**, **LOINC (2.83)**, **ICD-10-CM (FY 2027)**, and **ICD-10-PCS (FY 2027)**, supporting **English** and **Traditional Chinese (`zh-TW`)** queries with **22–39 ms mean CPU-only query latency** and zero Docker dependencies.
+Embedded hybrid knowledge databases (SQLite relational/graph + FTS5 lexical + USearch `float16` dense vectors) and FastAPI query service for **SNOMED CT International Edition (2026-12-01)**, **LOINC (2.83)**, **ICD-10-CM (FY 2027)**, **ICD-10-PCS (FY 2027)**, and **RxNorm (2026-12-07)**, supporting **English** and **Traditional Chinese (`zh-TW`)** queries with **22–39 ms mean CPU-only query latency** and zero Docker dependencies.
 
 ## Architecture Overview
 
@@ -12,6 +12,7 @@ Embedded hybrid knowledge databases (SQLite relational/graph + FTS5 lexical + US
   - **LOINC** (`LOINC/db/loinc_2.83.sqlite`): Core + accessory tables (`Part`, `PanelsAndForms`, `GroupFile`, `ComponentHierarchyBySystem`, `AnswerList`, `ConsumerName`, `MapTo`, `PartRelatedCodeMapping`), OpenCC `s2twp` Taiwan Traditional Chinese conversion of `zhCN5LinguisticVariant.csv`, `loinc_fts` with Cross-Strait phrasing expansion & single-character analyte splitting, and `COMMON_TEST_RANK` / `COMMON_ORDER_RANK` / `universal_lab_orders` priors.
   - **ICD-10-CM** (`ICD10-CM/db/icd10cm_2027.sqlite`): FY 2027 tabular hierarchy (`22` chapters, `297` sections, `47,025` `<diag>` nodes), `46,780` indexed non-placeholder nodes (`icd10cm_summary`, using standalone `<desc>` for undiluted cross-lingual embeddings), `74,955` expanded `billable_codes` (with `508` `<sevenChrDef>` extension sets and `X` padding), `diag_notes` (`inclusionTerm`, `excludes1/2`, `codeFirst`, `useAdditionalCode`, `codeAlso`), `index_entries` (Alphabetic + External Cause indexes), `drug_table`, `neoplasm_table`, cleaned FY 2027 `conversion_table`, and `icd10cm_fts`.
   - **ICD-10-PCS** (`ICD10-PCS/db/icd10pcs_2027.sqlite`): FY 2027 CMS Order File (`17` sections, `920` 3-character table headers, `79,351` 7-character valid billable codes, `80,271` indexed records), `95` FY 2027 addenda additions (`order_addenda_2027.txt`), 7-axis decoding (Section, Body System, Root Operation, Body Part, Approach, Device, Qualifier), and `icd10pcs_fts`.
+  - **RxNorm** (`RxNORM/db/rxnorm_20261207.sqlite`): NLM RxNorm 12/07/2026 Full Release (`230,946` total `RXNORM` concepts, `125,553` active indexed concepts, `82,013` prescribable concepts `CVF='4096'`), `SRL=0` public sources (`RXNORM`, `MTHSPL`, `VANDF`, `DRUGBANK`, `ATC`, `CVX`, `USP`, `MTHCMSFRF`) plus `SNOMEDCT_US` code links, `527,638` normalized 11-digit HIPAA `NDC` links, `1,690,010` drug-graph edges (`rxnorm_rel`), retired/merged `RXCUI` history, `rxnorm_fts`, and `prescribable`/`TTY`/`NDC`/`SPL` priors.
 
 ## Prerequisites & Data Layout
 
@@ -21,6 +22,7 @@ Embedded hybrid knowledge databases (SQLite relational/graph + FTS5 lexical + US
   - `LOINC/data/` (`LoincTable/`, `AccessoryFiles/`)
   - `ICD10-CM/data/` (`icd10cm-table-and-index-2027.zip`, `ICD-10-CM-CONVERSION-TABLE-FY2027.xlsx`)
   - `ICD10-PCS/data/` (`icd10pcs_order_2027.txt`, `order_addenda_2027.txt`)
+  - `RxNORM/data/` (`rrf/`, `prescribe/rrf/`)
 - **Model cache**: `models/` (or override via `KNOWLEDGE_DB_MODELS_DIR`). Embedders and rerankers try `local_files_only=True` first and fall back to Hugging Face Hub if not cached.
 
 ---
@@ -44,17 +46,19 @@ Use `scripts/build_all.py` to build the SQLite databases, encode `search_doc` te
 .venv/bin/python scripts/build_all.py --target snomed --sqlite-only
 .venv/bin/python scripts/build_all.py --target icd10cm --sqlite-only
 .venv/bin/python scripts/build_all.py --target icd10pcs --sqlite-only
+.venv/bin/python scripts/build_all.py --target rxnorm --sqlite-only
 
 # Generate only vector embeddings + USearch indexes from existing SQLite summary tables
 .venv/bin/python scripts/build_all.py --target loinc --vectors-only --batch-size 64 --chunk-size 4096
 .venv/bin/python scripts/build_all.py --target snomed --vectors-only --batch-size 64 --chunk-size 4096
 .venv/bin/python scripts/build_all.py --target icd10cm --vectors-only --batch-size 64 --chunk-size 4096
 .venv/bin/python scripts/build_all.py --target icd10pcs --vectors-only --batch-size 64 --chunk-size 4096
+.venv/bin/python scripts/build_all.py --target rxnorm --vectors-only --batch-size 64 --chunk-size 4096
 ```
 
 ### Build Options & Resumability
 
-- `--target {all,snomed,loinc,icd10cm,icd10pcs}`: Select which terminology database(s) to build.
+- `--target {all,snomed,loinc,icd10cm,icd10pcs,rxnorm}`: Select which terminology database(s) to build.
 - `--sqlite-only` / `--vectors-only`: Run either the SQLite/FTS5 build or GPU vector indexing independently.
 - `--embed-model`: Embedding model ID for vector DB build (writes `<prefix>.<model_slug>.{usearch,vectors.f16.npy,meta.json}`).
 - `--batch-size` (default `64`) & `--chunk-size` (default `4096`): Vector encoding uses token-budget batching (`max_tokens_per_batch=8192` for GTE on GPU) to stay within 8 GB VRAM and writes `.ckpt.json` checkpoints after each chunk so interrupted runs resume automatically.
@@ -66,6 +70,7 @@ Use `scripts/build_all.py` to build the SQLite databases, encode `search_doc` te
 - `LOINC/db/`: `loinc_2.83.sqlite` (1.1 GiB), `loinc_2.83.Alibaba-NLP__gte-multilingual-base.usearch` (195 MiB), `loinc_2.83.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy` (165 MiB)
 - `ICD10-CM/db/`: `icd10cm_2027.sqlite` (137 MiB), `icd10cm_2027.Alibaba-NLP__gte-multilingual-base.usearch` (81 MiB), `icd10cm_2027.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy` (69 MiB)
 - `ICD10-PCS/db/`: `icd10pcs_2027.sqlite` (99 MiB), `icd10pcs_2027.Alibaba-NLP__gte-multilingual-base.usearch` (139 MiB), `icd10pcs_2027.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy` (118 MiB)
+- `RxNORM/db/`: `rxnorm_20261207.sqlite` (450 MiB), `rxnorm_20261207.Alibaba-NLP__gte-multilingual-base.usearch` (218 MiB), `rxnorm_20261207.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy` (184 MiB)
 
 ### Syncing Prebuilt Databases with Hugging Face Hub
 
@@ -107,6 +112,7 @@ Interactive OpenAPI / Swagger UI is available at `http://127.0.0.1:8000/docs`. S
 - `POST /api/v1/loinc/query` (alias: `POST /loinc/query`)
 - `POST /api/v1/icd10cm/query` (alias: `POST /icd10cm/query`)
 - `POST /api/v1/icd10pcs/query` (alias: `POST /icd10pcs/query`)
+- `POST /api/v1/rxnorm/query` (alias: `POST /rxnorm/query`)
 
 Queries default to `"rerank": false` for fast sub-40 ms CPU latency; set `"rerank": true` to enable optional second-stage reranker scoring.
 
@@ -130,6 +136,11 @@ curl -X POST http://127.0.0.1:8000/api/v1/icd10cm/query \
 curl -X POST http://127.0.0.1:8000/api/v1/icd10pcs/query \
   -H "Content-Type: application/json" \
   -d '{"text": "冠狀動脈繞道手術", "k": 5, "billable_only": true}'
+
+# Query RxNorm (English or NDC/ATC/RxCUI, prescribable filter)
+curl -X POST http://127.0.0.1:8000/api/v1/rxnorm/query \
+  -H "Content-Type: application/json" \
+  -d '{"text": "acetaminophen 500 mg tablet", "k": 5, "prescribable_only": true}'
 ```
 
 *(If `HTTP_PROXY` is set in your shell, pass `--noproxy 127.0.0.1` to `curl` or `httpx.Client(trust_env=False)` in Python.)*
@@ -151,6 +162,11 @@ curl -X POST http://127.0.0.1:8000/api/v1/icd10pcs/query \
 - `GET /api/v1/icd10pcs/codes/{code}/hierarchy?direction=both&limit=50` — section/table ancestors and 7-char valid code descendants
 - `GET /api/v1/icd10pcs/range?start=...&end=...&billable_only=true&limit=200` — CMS tabular order range lookup
 - `GET /api/v1/icd10pcs/addenda?section=...&limit=200` — FY 2027 Order File addenda additions
+- `GET /api/v1/rxnorm/codes/{rxcui}` — full RxNorm concept details, synonyms, attributes, normalized NDCs, external mappings (`ATC`, `SNOMEDCT_US`, `DRUGBANK`, `VANDF`, `USP`, `CVX`), drug-graph relations, and retired/merged CUI resolution
+- `GET /api/v1/rxnorm/codes/{rxcui}/relations?rela=...&limit=100` — outgoing RxNorm drug-graph relationships (`has_ingredient`, `has_tradename`, `dose_form_of`, `consists_of`, `inverse_isa`, etc.)
+- `GET /api/v1/rxnorm/ndc/{ndc}?limit=50` — 11-digit HIPAA / hyphenated FDA NDC lookup
+- `GET /api/v1/rxnorm/maps/snomed/{sctid}?limit=50` — reverse lookup RxNorm concepts mapped to a SNOMED CT concept
+- `GET /api/v1/rxnorm/maps/atc/{atc_code}?limit=50` — reverse lookup RxNorm concepts mapped to an ATC code or prefix
 - `GET /health`, `GET /api/v1/models`, & `GET /api/v1/stats`
 
 ### CLI & Python Client Usage
@@ -160,6 +176,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/icd10pcs/query \
 .venv/bin/python scripts/query.py loinc "血清肌酸酐" -k 5
 .venv/bin/python scripts/query.py icd10cm "第二型糖尿病" -k 5
 .venv/bin/python scripts/query.py icd10pcs "冠狀動脈繞道手術" -k 5 --billable-only
+.venv/bin/python scripts/query.py rxnorm "acetaminophen" -k 5 --prescribable-only
 ```
 
 ```python
@@ -170,6 +187,7 @@ snomed_hits = client.query_snomed("高血壓", k=5)
 loinc_hits = client.query_loinc("空腹血糖 血清", k=5)
 icd10cm_hits = client.query_icd10cm("急性心肌梗塞", k=5, billable_only=True)
 icd10pcs_hits = client.query_icd10pcs("冠狀動脈繞道手術", k=5, billable_only=True)
+rxnorm_hits = client.query_rxnorm("acetaminophen", k=5, prescribable_only=True)
 ```
 
 ---
