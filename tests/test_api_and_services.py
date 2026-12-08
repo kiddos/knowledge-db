@@ -749,6 +749,7 @@ def test_embedder_factory_and_configs() -> None:
     from knowledge_db.embeddings import (
         GteMultilingualEmbedder,
         MultilingualE5Embedder,
+        PubMedBertEmbedder,
         Qwen3Embedder,
         create_embedder,
     )
@@ -772,6 +773,12 @@ def test_embedder_factory_and_configs() -> None:
     qwen_emb = create_embedder(model_id="Qwen/Qwen3-Embedding-0.6B", device="cpu")
     assert isinstance(qwen_emb, Qwen3Embedder)
     assert qwen_emb.dim == 1024
+
+    pubmed_emb = create_embedder(model_id="NeuML/pubmedbert-base-embeddings", device="cpu")
+    assert isinstance(pubmed_emb, PubMedBertEmbedder)
+    assert pubmed_emb.backend == "torch"
+    assert pubmed_emb.pooling == "mean"
+    assert pubmed_emb.dim == 768
 
 
 def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> None:

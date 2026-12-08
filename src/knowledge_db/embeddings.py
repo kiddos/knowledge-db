@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import pathlib
 import threading
-from typing import Sequence
+from typing import Any, Sequence
 
 from huggingface_hub import snapshot_download
 import numpy as np
@@ -433,33 +433,47 @@ class MultilingualE5Embedder(_DualBackendEncoder):
         )[0]
 
 
-def create_embedder(
-    model_id: str = EMBED_MODEL_ID,
-    cache_dir: pathlib.Path = MODELS_DIR,
-    device: str | None = None,
-    num_threads: int | None = None,
-) -> GteMultilingualEmbedder | MultilingualE5Embedder | Qwen3Embedder:
-    """Instantiate the configured bilingual embedding model."""
-    low = model_id.lower()
-    if "qwen" in low:
-        return Qwen3Embedder(
+class PubMedBertEmbedder(_DualBackendEncoder):
+    """English-only PubMedBERT medical embedding model (768-d, mean pooling, PyTorch CPU/GPU)."""
+
+    dim: int = 768
+    pooling: str = "mean"
+    trust_remote_code: bool = False
+    use_fast_xlmr_for_onnx: bool = False
+    default_max_tokens_per_batch: int = 16384
+
+    def __init__(
+        self,
+        model_id: str = "NeuML/pubmedbert-base-embeddings",
+        cache_dir: pathlib.Path = MODELS_DIR,
+        device: str | None = None,
+        backend: str = "torch",
+        onnx_model_id: str | None = None,
+        onnx_file: str = "onnx/model.onnx",
+        num_threads: int | None = None,
+        max_length: int = 512,
+    ) -> None:
+        eff_backend = "torch" if (backend == "auto" and onnx_model_id is None) else backend
+        super().__init__(
             model_id=model_id,
             cache_dir=cache_dir,
             device=device,
-        )
-    if "e5" in low:
-        return MultilingualE5Embedder(
-            model_id=model_id,
-            cache_dir=cache_dir,
-            device=device,
+            backend=eff_backend,
+            onnx_model_id=onnx_model_id or model_id,
+            onnx_file=onnx_file,
             num_threads=num_threads,
+            max_length=max_length,
         )
-    return GteMultilingualEmbedder(
-        model_id=model_id,
-        cache_dir=cache_dir,
-        device=device,
-        num_threads=num_threads,
-    )
+
+    def encode_query(self, query: str, instruction: str = "") -> np.ndarray:
+        del instruction  # PubMedBERT does not use instruction prefixes
+        return self.encode(
+            [query],
+            batch_size=1,
+            max_length=min(256, self.max_length),
+            sort_by_length=False,
+            return_dtype=np.float32,
+        )[0]
 
 
 class Qwen3Embedder:
@@ -564,6 +578,40 @@ class Qwen3Embedder:
             sort_by_length=False,
             return_dtype=np.float32,
         )[0]
+
+
+DEFAULT_EMBEDDER_CLS = GteMultilingualEmbedder
+EMBEDDER_MATCHERS: tuple[tuple[tuple[str, ...], type[Any], bool], ...] = (
+    (("qwen",), Qwen3Embedder, False),
+    (("e5",), MultilingualE5Embedder, True),
+    (("pubmedbert", "biolord"), PubMedBertEmbedder, True),
+)
+
+
+def create_embedder(
+    model_id: str = EMBED_MODEL_ID,
+    cache_dir: pathlib.Path = MODELS_DIR,
+    device: str | None = None,
+    num_threads: int | None = None,
+) -> GteMultilingualEmbedder | MultilingualE5Embedder | PubMedBertEmbedder | Qwen3Embedder:
+    """Instantiate the configured embedding model."""
+    low = model_id.lower()
+    for keywords, embedder_cls, supports_num_threads in EMBEDDER_MATCHERS:
+        if any(kw in low for kw in keywords):
+            kwargs: dict[str, Any] = {
+                "model_id": model_id,
+                "cache_dir": cache_dir,
+                "device": device,
+            }
+            if supports_num_threads:
+                kwargs["num_threads"] = num_threads
+            return embedder_cls(**kwargs)
+    return DEFAULT_EMBEDDER_CLS(
+        model_id=model_id,
+        cache_dir=cache_dir,
+        device=device,
+        num_threads=num_threads,
+    )
 
 
 class Qwen3Reranker:

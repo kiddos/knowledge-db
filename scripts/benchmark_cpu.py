@@ -435,6 +435,11 @@ def main() -> None:
         help="Optional path to write JSON benchmark report.",
     )
     parser.add_argument(
+        "--embed-model",
+        default=None,
+        help="Embedding model ID / vector DB to benchmark (defaults to configured model).",
+    )
+    parser.add_argument(
         "--quiet",
         action="store_true",
         help="Suppress per-query progress lines.",
@@ -453,8 +458,11 @@ def main() -> None:
         modes = (False, True)
 
     cases = json.loads(args.suite.read_text(encoding="utf-8"))
+    embedder = (create_embedder(model_id=args.embed_model, device="cpu", num_threads=args.threads)
+                if args.embed_model else create_embedder(device="cpu", num_threads=args.threads))
     client = KnowledgeDBClient(
-        embedder=create_embedder(device="cpu", num_threads=args.threads),
+        embed_model=args.embed_model,
+        embedder=embedder,
         reranker=Qwen3Reranker(device="cpu"),
     )
     report = run_cpu_benchmark(
