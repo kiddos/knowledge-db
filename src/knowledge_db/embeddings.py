@@ -49,6 +49,46 @@ def resolve_dtype(device: torch.device) -> torch.dtype:
     return torch.float32
 
 
+def configure_hf_ssl_verification(verify: bool = True) -> None:
+    """Configure Hugging Face Hub HTTP clients to verify or ignore SSL certificates."""
+    import huggingface_hub
+    import huggingface_hub.constants as hf_constants
+    from huggingface_hub.utils._http import (
+        async_hf_request_event_hook,
+        async_hf_response_event_hook,
+        default_async_client_factory,
+        default_client_factory,
+        hf_request_event_hook,
+        httpx2,
+    )
+
+    if verify:
+        os.environ.pop("HF_HUB_DISABLE_XET", None)
+        hf_constants.HF_HUB_DISABLE_XET = False
+        huggingface_hub.set_client_factory(default_client_factory)
+        huggingface_hub.set_async_client_factory(default_async_client_factory)
+        return
+
+    # Bypass hf_xet's Rust HTTP client, which does not use set_client_factory().
+    os.environ["HF_HUB_DISABLE_XET"] = "1"
+    hf_constants.HF_HUB_DISABLE_XET = True
+    huggingface_hub.set_client_factory(lambda: httpx2.Client(
+        event_hooks={"request": [hf_request_event_hook]},
+        follow_redirects=True,
+        timeout=None,
+        verify=False,
+    ))
+    huggingface_hub.set_async_client_factory(lambda: httpx2.AsyncClient(
+        event_hooks={
+            "request": [async_hf_request_event_hook],
+            "response": [async_hf_response_event_hook],
+        },
+        follow_redirects=True,
+        timeout=None,
+        verify=False,
+    ))
+
+
 def _last_token_pool(last_hidden_states: torch.Tensor,
                      attention_mask: torch.Tensor) -> torch.Tensor:
     left_padding = bool(attention_mask[:, -1].sum() == attention_mask.shape[0])

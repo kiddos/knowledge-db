@@ -14,6 +14,7 @@ if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
 from knowledge_db.api import create_app
+from knowledge_db.embeddings import configure_hf_ssl_verification
 
 
 def main() -> None:
@@ -35,7 +36,17 @@ def main() -> None:
         default=None,
         help="Default reranker model ID to serve",
     )
+    parser.add_argument(
+        "--ignore-ssl",
+        "--insecure",
+        action="store_true",
+        dest="ignore_ssl",
+        help="Ignore SSL certificate verification when downloading models from Hugging Face",
+    )
     args = parser.parse_args()
+
+    if args.ignore_ssl:
+        configure_hf_ssl_verification(verify=False)
 
     application = create_app(
         warmup_on_startup=args.warmup,
