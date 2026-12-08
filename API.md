@@ -1,0 +1,1605 @@
+# Knowledge DB REST API Reference
+
+Base URL (default): `http://127.0.0.1:8000`
+
+Interactive OpenAPI / Swagger UI is available at `http://127.0.0.1:8000/docs`.
+
+> **Note:** If `HTTP_PROXY` / `HTTPS_PROXY` is set in your shell, pass `--noproxy 127.0.0.1` to `curl` or use `httpx.Client(trust_env=False)` in Python.
+
+---
+
+## Table of Contents
+
+- [System & Metadata](#system--metadata)
+  - [`GET /health`](#get-health)
+  - [`GET /api/v1/models`](#get-apiv1models)
+  - [`GET /api/v1/stats`](#get-apiv1stats)
+- [SNOMED-CT](#snomed-ct)
+  - [`POST /api/v1/snomed/query`](#post-apiv1snomedquery)
+  - [`GET /api/v1/snomed/concepts/{sctid}`](#get-apiv1snomedconceptssctid)
+  - [`GET /api/v1/snomed/concepts/{sctid}/hierarchy`](#get-apiv1snomedconceptssctidhierarchy)
+  - [`GET /api/v1/snomed/maps/icd10/{icd10_code}`](#get-apiv1snomedmapsicd10icd10_code)
+- [LOINC](#loinc)
+  - [`POST /api/v1/loinc/query`](#post-apiv1loincquery)
+  - [`GET /api/v1/loinc/codes/{loinc_num}`](#get-apiv1loinccodesloinc_num)
+  - [`GET /api/v1/loinc/panels/{loinc_num}`](#get-apiv1loincpanelsloinc_num)
+  - [`GET /api/v1/loinc/maps/snomed/{sctid}`](#get-apiv1loincmapssnomedsctid)
+- [ICD-10-CM](#icd-10-cm)
+  - [`POST /api/v1/icd10cm/query`](#post-apiv1icd10cmquery)
+  - [`GET /api/v1/icd10cm/codes/{code}`](#get-apiv1icd10cmcodescode)
+  - [`GET /api/v1/icd10cm/codes/{code}/hierarchy`](#get-apiv1icd10cmcodescodehierarchy)
+  - [`GET /api/v1/icd10cm/conversion/{code}`](#get-apiv1icd10cmconversioncode)
+  - [`GET /api/v1/icd10cm/drugs`](#get-apiv1icd10cmdrugs)
+  - [`GET /api/v1/icd10cm/neoplasms`](#get-apiv1icd10cmneoplasms)
+- [ICD-10-PCS](#icd-10-pcs)
+  - [`POST /api/v1/icd10pcs/query`](#post-apiv1icd10pcsquery)
+  - [`GET /api/v1/icd10pcs/codes/{code}`](#get-apiv1icd10pcscodescode)
+  - [`GET /api/v1/icd10pcs/codes/{code}/hierarchy`](#get-apiv1icd10pcscodescodehierarchy)
+  - [`GET /api/v1/icd10pcs/range`](#get-apiv1icd10pcsrange)
+  - [`GET /api/v1/icd10pcs/addenda`](#get-apiv1icd10pcsaddenda)
+- [Error Responses](#error-responses)
+
+---
+
+## System & Metadata
+
+### `GET /health`
+
+Returns service health, active embedding/reranker models, database readiness flags, and available vector indexes.
+
+**Response (`200 OK`)**
+
+```json
+{
+  "status": "ok",
+  "embed_model": "Alibaba-NLP/gte-multilingual-base",
+  "rerank_model": "Qwen/Qwen3-Reranker-0.6B",
+  "snomed_ready": true,
+  "loinc_ready": true,
+  "icd10cm_ready": true,
+  "icd10pcs_ready": true,
+  "available_models": {
+    "default_embed_model": "Alibaba-NLP/gte-multilingual-base",
+    "snomed": [
+      {
+        "model_id": "Alibaba-NLP/gte-multilingual-base",
+        "usearch_path": "/storage/knowledge-db/SNOMED-CT/db/snomed_20261201.Alibaba-NLP__gte-multilingual-base.usearch",
+        "vectors_path": "/storage/knowledge-db/SNOMED-CT/db/snomed_20261201.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy",
+        "ndim": 768,
+        "count": 389089,
+        "legacy": false
+      }
+    ],
+    "loinc": [
+      {
+        "model_id": "Alibaba-NLP/gte-multilingual-base",
+        "usearch_path": "/storage/knowledge-db/LOINC/db/loinc_2.83.Alibaba-NLP__gte-multilingual-base.usearch",
+        "vectors_path": "/storage/knowledge-db/LOINC/db/loinc_2.83.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy",
+        "ndim": 768,
+        "count": 112405,
+        "legacy": false
+      },
+      {
+        "model_id": "NeuML/pubmedbert-base-embeddings",
+        "usearch_path": "/storage/knowledge-db/LOINC/db/loinc_2.83.NeuML__pubmedbert-base-embeddings.usearch",
+        "vectors_path": "/storage/knowledge-db/LOINC/db/loinc_2.83.NeuML__pubmedbert-base-embeddings.vectors.f16.npy",
+        "ndim": 768,
+        "count": 112405,
+        "legacy": false
+      }
+    ],
+    "icd10cm": [
+      {
+        "model_id": "Alibaba-NLP/gte-multilingual-base",
+        "usearch_path": "/storage/knowledge-db/ICD10-CM/db/icd10cm_2027.Alibaba-NLP__gte-multilingual-base.usearch",
+        "vectors_path": "/storage/knowledge-db/ICD10-CM/db/icd10cm_2027.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy",
+        "ndim": 768,
+        "count": 46780,
+        "legacy": false
+      },
+      {
+        "model_id": "NeuML/pubmedbert-base-embeddings",
+        "usearch_path": "/storage/knowledge-db/ICD10-CM/db/icd10cm_2027.NeuML__pubmedbert-base-embeddings.usearch",
+        "vectors_path": "/storage/knowledge-db/ICD10-CM/db/icd10cm_2027.NeuML__pubmedbert-base-embeddings.vectors.f16.npy",
+        "ndim": 768,
+        "count": 46780,
+        "legacy": false
+      }
+    ],
+    "icd10pcs": [
+      {
+        "model_id": "Alibaba-NLP/gte-multilingual-base",
+        "usearch_path": "/storage/knowledge-db/ICD10-PCS/db/icd10pcs_2027.Alibaba-NLP__gte-multilingual-base.usearch",
+        "vectors_path": "/storage/knowledge-db/ICD10-PCS/db/icd10pcs_2027.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy",
+        "ndim": 768,
+        "count": 80271,
+        "legacy": false
+      },
+      {
+        "model_id": "NeuML/pubmedbert-base-embeddings",
+        "usearch_path": "/storage/knowledge-db/ICD10-PCS/db/icd10pcs_2027.NeuML__pubmedbert-base-embeddings.usearch",
+        "vectors_path": "/storage/knowledge-db/ICD10-PCS/db/icd10pcs_2027.NeuML__pubmedbert-base-embeddings.vectors.f16.npy",
+        "ndim": 768,
+        "count": 80271,
+        "legacy": false
+      }
+    ]
+  }
+}
+```
+
+---
+
+### `GET /api/v1/models`
+
+Lists the default embedding model and all built USearch vector indexes per terminology.
+
+**Response (`200 OK`)**
+
+```json
+{
+  "default_embed_model": "Alibaba-NLP/gte-multilingual-base",
+  "snomed": [
+    {
+      "model_id": "Alibaba-NLP/gte-multilingual-base",
+      "usearch_path": "/storage/knowledge-db/SNOMED-CT/db/snomed_20261201.Alibaba-NLP__gte-multilingual-base.usearch",
+      "vectors_path": "/storage/knowledge-db/SNOMED-CT/db/snomed_20261201.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy",
+      "ndim": 768,
+      "count": 389089,
+      "legacy": false
+    }
+  ],
+  "loinc": [
+    {
+      "model_id": "Alibaba-NLP/gte-multilingual-base",
+      "usearch_path": "/storage/knowledge-db/LOINC/db/loinc_2.83.Alibaba-NLP__gte-multilingual-base.usearch",
+      "vectors_path": "/storage/knowledge-db/LOINC/db/loinc_2.83.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy",
+      "ndim": 768,
+      "count": 112405,
+      "legacy": false
+    },
+    {
+      "model_id": "NeuML/pubmedbert-base-embeddings",
+      "usearch_path": "/storage/knowledge-db/LOINC/db/loinc_2.83.NeuML__pubmedbert-base-embeddings.usearch",
+      "vectors_path": "/storage/knowledge-db/LOINC/db/loinc_2.83.NeuML__pubmedbert-base-embeddings.vectors.f16.npy",
+      "ndim": 768,
+      "count": 112405,
+      "legacy": false
+    }
+  ],
+  "icd10cm": [
+    {
+      "model_id": "Alibaba-NLP/gte-multilingual-base",
+      "usearch_path": "/storage/knowledge-db/ICD10-CM/db/icd10cm_2027.Alibaba-NLP__gte-multilingual-base.usearch",
+      "vectors_path": "/storage/knowledge-db/ICD10-CM/db/icd10cm_2027.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy",
+      "ndim": 768,
+      "count": 46780,
+      "legacy": false
+    },
+    {
+      "model_id": "NeuML/pubmedbert-base-embeddings",
+      "usearch_path": "/storage/knowledge-db/ICD10-CM/db/icd10cm_2027.NeuML__pubmedbert-base-embeddings.usearch",
+      "vectors_path": "/storage/knowledge-db/ICD10-CM/db/icd10cm_2027.NeuML__pubmedbert-base-embeddings.vectors.f16.npy",
+      "ndim": 768,
+      "count": 46780,
+      "legacy": false
+    }
+  ],
+  "icd10pcs": [
+    {
+      "model_id": "Alibaba-NLP/gte-multilingual-base",
+      "usearch_path": "/storage/knowledge-db/ICD10-PCS/db/icd10pcs_2027.Alibaba-NLP__gte-multilingual-base.usearch",
+      "vectors_path": "/storage/knowledge-db/ICD10-PCS/db/icd10pcs_2027.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy",
+      "ndim": 768,
+      "count": 80271,
+      "legacy": false
+    },
+    {
+      "model_id": "NeuML/pubmedbert-base-embeddings",
+      "usearch_path": "/storage/knowledge-db/ICD10-PCS/db/icd10pcs_2027.NeuML__pubmedbert-base-embeddings.usearch",
+      "vectors_path": "/storage/knowledge-db/ICD10-PCS/db/icd10pcs_2027.NeuML__pubmedbert-base-embeddings.vectors.f16.npy",
+      "ndim": 768,
+      "count": 80271,
+      "legacy": false
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/stats`
+
+Returns summary counts and distributions for SNOMED-CT, LOINC, ICD-10-CM, and ICD-10-PCS.
+
+**Response (`200 OK`)** *(abbreviated `branches` list)*
+
+```json
+{
+  "snomed": {
+    "total_concepts": 541388,
+    "active_concepts_indexed": 389089,
+    "branches": [
+      {
+        "branch": "Clinical finding",
+        "count": 129964
+      },
+      {
+        "branch": "Procedure",
+        "count": 63049
+      },
+      {
+        "branch": "Body structure",
+        "count": 46145
+      }
+    ]
+  },
+  "loinc": {
+    "total_terms": 112405,
+    "statuses": [
+      {
+        "status": "ACTIVE",
+        "count": 99737
+      },
+      {
+        "status": "TRIAL",
+        "count": 5436
+      },
+      {
+        "status": "DEPRECATED",
+        "count": 5008
+      },
+      {
+        "status": "DISCOURAGED",
+        "count": 2224
+      }
+    ],
+    "classtypes": [
+      {
+        "classtype": "1",
+        "count": 69651
+      },
+      {
+        "classtype": "2",
+        "count": 28786
+      },
+      {
+        "classtype": "3",
+        "count": 1161
+      },
+      {
+        "classtype": "4",
+        "count": 12807
+      }
+    ]
+  },
+  "icd10cm": {
+    "release_version": "2027",
+    "chapters": 22,
+    "sections": 297,
+    "total_diag_nodes": 47025,
+    "placeholder_nodes": 245,
+    "indexed_nodes": 46780,
+    "leaf_nodes": 36449,
+    "billable_codes": 74955,
+    "seven_chr_defs": 508,
+    "index_entries": 84120,
+    "drug_rows": 7313,
+    "neoplasm_rows": 1895,
+    "conversion_rows": 6074,
+    "vectors": 46780
+  },
+  "icd10pcs": {
+    "release_version": "2027",
+    "sections": 17,
+    "tables": 920,
+    "headers": 920,
+    "valid_codes": 79351,
+    "total_records": 80271,
+    "addenda_rows": 95,
+    "vectors": 80271
+  }
+}
+```
+
+---
+
+## SNOMED-CT
+
+### `POST /api/v1/snomed/query`
+
+Alias: `POST /snomed/query`
+
+Hybrid bilingual (English / Traditional Chinese) search over active SNOMED-CT concepts.
+
+**Request Body**
+
+```json
+{
+  "text": "第二型糖尿病",
+  "k": 2,
+  "semantic_tag": "disorder",
+  "top_hierarchy": null,
+  "has_icd10": null,
+  "rerank": false,
+  "rerank_candidates": 40,
+  "embed_model": null
+}
+```
+
+**Response (`200 OK`)**
+
+```json
+{
+  "terminology": "SNOMED-CT",
+  "query": "第二型糖尿病",
+  "k": 2,
+  "reranked": false,
+  "embed_model": "Alibaba-NLP/gte-multilingual-base",
+  "count": 2,
+  "results": [
+    {
+      "code": "44054006",
+      "preferred_term": "Type 2 diabetes mellitus",
+      "fsn": "Diabetes mellitus type 2 (disorder)",
+      "semantic_tag": "disorder",
+      "top_hierarchy": "Clinical finding",
+      "score": 0.028021,
+      "scores": {
+        "dense": 0.686209,
+        "lexical": null,
+        "rrf": 0.028021,
+        "rerank": null,
+        "exact_match": false
+      },
+      "synonyms": [
+        "Diabetes mellitus type II",
+        "Diabetes mellitus type 2",
+        "Type II diabetes mellitus",
+        "T2DM - diabetes mellitus type 2"
+      ],
+      "parents": [
+        {
+          "id": "73211009",
+          "term": "Diabetes mellitus"
+        }
+      ],
+      "icd10_maps": [
+        "E11.9"
+      ],
+      "definition": ""
+    },
+    {
+      "code": "422014003",
+      "preferred_term": "Disorder due to type 2 diabetes mellitus",
+      "fsn": "Disorder due to type 2 diabetes mellitus (disorder)",
+      "semantic_tag": "disorder",
+      "top_hierarchy": "Clinical finding",
+      "score": 0.025019,
+      "scores": {
+        "dense": 0.662782,
+        "lexical": null,
+        "rrf": 0.025019,
+        "rerank": null,
+        "exact_match": false
+      },
+      "synonyms": [
+        "Disorder due to type II diabetes mellitus"
+      ],
+      "parents": [
+        {
+          "id": "74627003",
+          "term": "Complication due to diabetes mellitus"
+        }
+      ],
+      "icd10_maps": [
+        "E11.8"
+      ],
+      "definition": ""
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/snomed/concepts/{sctid}`
+
+Returns full details for a SNOMED-CT concept (active or retired), including descriptions, `Is-A` ancestors/descendants, defining attributes, ICD-10/simple maps, and inactivation/association links.
+
+**Query Parameters**
+- `max_depth` (int, default `3`, range `1..6`)
+- `descendant_limit` (int, default `50`, range `1..200`)
+
+**Example Request**
+
+`GET /api/v1/snomed/concepts/44054006?max_depth=1&descendant_limit=2`
+
+**Response (`200 OK`)** *(abbreviated `descriptions` list)*
+
+```json
+{
+  "concept_id": "44054006",
+  "active": true,
+  "effective_time": "20020131",
+  "module_id": "900000000000207008",
+  "definition_status": "Primitive",
+  "preferred_term": "Type 2 diabetes mellitus",
+  "fsn": "Diabetes mellitus type 2 (disorder)",
+  "semantic_tag": "disorder",
+  "top_hierarchy": "Clinical finding",
+  "definition": "",
+  "descriptions": [
+    {
+      "id": "781138016",
+      "active": true,
+      "type": "FSN",
+      "term": "Diabetes mellitus type 2 (disorder)"
+    },
+    {
+      "id": "197761014",
+      "active": true,
+      "type": "Synonym",
+      "term": "Type 2 diabetes mellitus"
+    }
+  ],
+  "ancestors": [
+    {
+      "id": "73211009",
+      "depth": 1,
+      "preferred_term": "Diabetes mellitus",
+      "fsn": "Diabetes mellitus (disorder)",
+      "semantic_tag": "disorder"
+    }
+  ],
+  "descendants": [
+    {
+      "id": "237599002",
+      "depth": 1,
+      "preferred_term": "Insulin treated type 2 diabetes mellitus",
+      "fsn": "Insulin treated type 2 diabetes mellitus (disorder)",
+      "semantic_tag": "disorder"
+    },
+    {
+      "id": "237627000",
+      "depth": 1,
+      "preferred_term": "Pregnancy and type 2 diabetes mellitus",
+      "fsn": "Pregnancy and type 2 diabetes mellitus (disorder)",
+      "semantic_tag": "disorder"
+    }
+  ],
+  "attributes": [
+    {
+      "group": 1,
+      "type_id": "363698007",
+      "type_name": "Finding site",
+      "value_id": "113331007",
+      "value_name": "Structure of endocrine system"
+    }
+  ],
+  "concrete_values": [],
+  "icd10_maps": [
+    {
+      "group": 1,
+      "priority": 1,
+      "rule": "TRUE",
+      "advice": "ALWAYS E11.9",
+      "target": "E11.9"
+    }
+  ],
+  "simple_maps": [
+    {
+      "refset_id": "900000000000497000",
+      "target": "X40J5"
+    }
+  ],
+  "inactivation_reasons": [],
+  "associations": []
+}
+```
+
+---
+
+### `GET /api/v1/snomed/concepts/{sctid}/hierarchy`
+
+Traverses `Is-A` ancestors and/or descendants of a SNOMED-CT concept via BFS.
+
+**Query Parameters**
+- `direction` (`"ancestors" | "descendants" | "both"`, default `"both"`)
+- `max_depth` (int, default `3`, range `1..6`)
+- `limit` (int, default `50`, range `1..200`)
+
+**Example Request**
+
+`GET /api/v1/snomed/concepts/44054006/hierarchy?direction=both&max_depth=1&limit=3`
+
+**Response (`200 OK`)**
+
+```json
+{
+  "concept_id": "44054006",
+  "active": true,
+  "preferred_term": "Type 2 diabetes mellitus",
+  "fsn": "Diabetes mellitus type 2 (disorder)",
+  "ancestors": [
+    {
+      "id": "73211009",
+      "depth": 1,
+      "preferred_term": "Diabetes mellitus",
+      "fsn": "Diabetes mellitus (disorder)",
+      "semantic_tag": "disorder"
+    }
+  ],
+  "descendants": [
+    {
+      "id": "237599002",
+      "depth": 1,
+      "preferred_term": "Insulin treated type 2 diabetes mellitus",
+      "fsn": "Insulin treated type 2 diabetes mellitus (disorder)",
+      "semantic_tag": "disorder"
+    },
+    {
+      "id": "237627000",
+      "depth": 1,
+      "preferred_term": "Pregnancy and type 2 diabetes mellitus",
+      "fsn": "Pregnancy and type 2 diabetes mellitus (disorder)",
+      "semantic_tag": "disorder"
+    },
+    {
+      "id": "359642000",
+      "depth": 1,
+      "preferred_term": "Type 2 diabetes mellitus in nonobese",
+      "fsn": "Diabetes mellitus type 2 in nonobese (disorder)",
+      "semantic_tag": "disorder"
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/snomed/maps/icd10/{icd10_code}`
+
+Reverse lookup of SNOMED-CT concepts mapped to an ICD-10 target code.
+
+**Query Parameters**
+- `limit` (int, default `20`, range `1..100`)
+
+**Example Request**
+
+`GET /api/v1/snomed/maps/icd10/E11.9?limit=2`
+
+**Response (`200 OK`)**
+
+```json
+{
+  "icd10_code": "E11.9",
+  "count": 2,
+  "results": [
+    {
+      "code": "9859006",
+      "preferred_term": "Acanthosis nigricans due to type 2 diabetes mellitus",
+      "fsn": "Acanthosis nigricans due to type 2 diabetes mellitus (disorder)",
+      "semantic_tag": "disorder",
+      "top_hierarchy": "Clinical finding",
+      "icd10_target": "E11.9",
+      "map_rule": "TRUE",
+      "map_advice": "ALWAYS E11.9"
+    },
+    {
+      "code": "445353002",
+      "preferred_term": "Brittle type 2 diabetes mellitus",
+      "fsn": "Brittle type II diabetes mellitus (finding)",
+      "semantic_tag": "finding",
+      "top_hierarchy": "Clinical finding",
+      "icd10_target": "E11.9",
+      "map_rule": "TRUE",
+      "map_advice": "ALWAYS E11.9"
+    }
+  ]
+}
+```
+
+---
+
+## LOINC
+
+### `POST /api/v1/loinc/query`
+
+Alias: `POST /loinc/query`
+
+Hybrid bilingual (English / Traditional Chinese) search over LOINC terms.
+
+**Request Body**
+
+```json
+{
+  "text": "糖化血色素",
+  "k": 2,
+  "statuses": ["ACTIVE"],
+  "classtype": "1",
+  "loinc_class": null,
+  "scale_typ": null,
+  "system": null,
+  "exclude_third_party_copyright": false,
+  "rerank": false,
+  "rerank_candidates": 40,
+  "embed_model": null
+}
+```
+
+**Response (`200 OK`)** *(abbreviated `snomed_mappings`)*
+
+```json
+{
+  "terminology": "LOINC",
+  "query": "糖化血色素",
+  "k": 2,
+  "reranked": false,
+  "embed_model": "Alibaba-NLP/gte-multilingual-base",
+  "count": 2,
+  "results": [
+    {
+      "code": "718-7",
+      "long_common_name": "Hemoglobin [Mass/volume] in Blood",
+      "shortname": "Hgb Bld-mCnc",
+      "display_name": "Hemoglobin (Bld) [Mass/Vol]",
+      "consumer_name": "Hemoglobin, Blood",
+      "status": "ACTIVE",
+      "classtype": "1",
+      "loinc_class": "HEM/BC",
+      "order_obs": "Both",
+      "copyright_origin": "LOINC",
+      "axes": {
+        "component": "Hemoglobin",
+        "property": "MCnc",
+        "time_aspect": "Pt",
+        "system": "Bld",
+        "scale_type": "Qn",
+        "method_type": ""
+      },
+      "example_ucum_units": "g/dL",
+      "zh_tw": {
+        "component": "血紅蛋白",
+        "system": "全血",
+        "method": "",
+        "related": "可用數量表示的; 定量性; 數值型; 數量型; 連續數值型標尺; 時刻; 隨機; 隨意; 瞬間; 氧血紅蛋白; 血紅朊; 血紅素; 血色素; 水平; 濃度; 質量濃度(單位體積); 血; 血液; 血液學/細胞計數; 血液學與細胞計數"
+      },
+      "score": 0.038917,
+      "scores": {
+        "dense": null,
+        "lexical": 26.952635,
+        "rrf": 0.038917,
+        "rerank": null,
+        "exact_match": false
+      },
+      "snomed_mappings": [
+        {
+          "part_number": "LP14449-0",
+          "part_name": "Hemoglobin",
+          "part_type": "COMPONENT",
+          "snomed_id": "38082009",
+          "snomed_name": "Hemoglobin (substance)",
+          "equivalence": "equivalent"
+        }
+      ]
+    },
+    {
+      "code": "17856-6",
+      "long_common_name": "Hemoglobin A1c/Hemoglobin.total in Blood by HPLC",
+      "shortname": "HbA1c MFr Bld HPLC",
+      "display_name": "HbA1c HPLC (Bld) [Mass fraction]",
+      "consumer_name": "HbA1c/Total Hgb, Blood",
+      "status": "ACTIVE",
+      "classtype": "1",
+      "loinc_class": "CHEM",
+      "order_obs": "Both",
+      "copyright_origin": "LOINC",
+      "axes": {
+        "component": "Hemoglobin A1c/Hemoglobin.total",
+        "property": "MFr",
+        "time_aspect": "Pt",
+        "system": "Bld",
+        "scale_type": "Qn",
+        "method_type": "HPLC"
+      },
+      "example_ucum_units": "%",
+      "zh_tw": {
+        "component": "血紅蛋白 A1c/血紅蛋白.總計",
+        "system": "全血",
+        "method": "高效液相色譜分析法",
+        "related": "GHb; HA1c; HBA1c; Hgb; A1c; 糖化血紅蛋白; 糖基化血紅蛋白; 血紅蛋白; （糖化血紅蛋白）; MFr; 全體數量; 全部; 共計; 化學; 化學檢驗專案; 化學檢驗專案類; 化學類; 化學試驗; 非刺激耐受型化學檢驗專案; 非刺激耐受型化學檢驗專案類; 非刺激耐受型化學試驗; 非刺激耐受型化學試驗類; 可用數量表示的; 定量性; 數值型; 數量型; 連續數值型標尺; 總; 總和; 總數; 總血紅蛋白"
+      },
+      "score": 0.035835,
+      "scores": {
+        "dense": null,
+        "lexical": 28.194118,
+        "rrf": 0.035835,
+        "rerank": null,
+        "exact_match": false
+      },
+      "snomed_mappings": [
+        {
+          "part_number": "LP6319-0",
+          "part_name": "HPLC",
+          "part_type": "METHOD",
+          "snomed_id": "258035006",
+          "snomed_name": "High pressure liquid chromatography (qualifier value)",
+          "equivalence": "equivalent"
+        }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/loinc/codes/{loinc_num}`
+
+Returns full details for a LOINC term, including 6-axis definitions, `zh_tw` translations, parts, SNOMED-CT mappings, hierarchy, parent panels, panel members, groups, answer lists, and `MapTo` links.
+
+**Example Request**
+
+`GET /api/v1/loinc/codes/4548-4`
+
+**Response (`200 OK`)** *(abbreviated lists)*
+
+```json
+{
+  "loinc_num": "4548-4",
+  "long_common_name": "Hemoglobin A1c/Hemoglobin.total in Blood",
+  "shortname": "HbA1c MFr Bld",
+  "display_name": "HbA1c (Bld) [Mass fraction]",
+  "consumer_name": "HbA1c/Total Hgb, Blood",
+  "status": "ACTIVE",
+  "classtype": "1",
+  "loinc_class": "CHEM",
+  "order_obs": "Both",
+  "panel_type": "",
+  "definition": "",
+  "formula": "",
+  "example_ucum_units": "%",
+  "example_units": "%",
+  "external_copyright_notice": "",
+  "version_first_released": "1.0",
+  "version_last_changed": "2.73",
+  "axes": {
+    "component": "Hemoglobin A1c/Hemoglobin.total",
+    "property": "MFr",
+    "time_aspect": "Pt",
+    "system": "Bld",
+    "scale_type": "Qn",
+    "method_type": ""
+  },
+  "zh_tw": {
+    "component": "血紅蛋白 A1c/血紅蛋白.總計",
+    "property": "質量分數",
+    "time_aspect": "時間點",
+    "system": "全血",
+    "scale_type": "定量型",
+    "method_type": "",
+    "class": "化學試驗類",
+    "related": "GHb; HA1c; HBA1c; Hgb; A1c; 糖化血紅蛋白; 糖基化血紅蛋白; 血紅蛋白; （糖化血紅蛋白）"
+  },
+  "parts": [
+    {
+      "part_number": "LP286151-8",
+      "part_name": "Hemoglobin A1c/Hemoglobin.total",
+      "part_type": "COMPONENT",
+      "link_type": "Primary",
+      "property": "http://loinc.org/property/COMPONENT"
+    }
+  ],
+  "snomed_mappings": [
+    {
+      "part_number": "LP6831-4",
+      "part_name": "MFr",
+      "part_type": "PROPERTY",
+      "snomed_id": "118542001",
+      "snomed_name": "Mass fraction (property) (qualifier value)",
+      "equivalence": "equivalent"
+    }
+  ],
+  "hierarchy": [
+    {
+      "immediate_parent": "LP248770-2",
+      "immediate_parent_name": "Lab terms not yet categorized",
+      "path_to_root": "LP432695-7.LP29693-6.LP248770-2"
+    }
+  ],
+  "parent_panels": [
+    {
+      "parent_loinc": "55399-0",
+      "parent_name": "Diabetes tracking Pnl",
+      "required": ""
+    }
+  ],
+  "panel_members": [],
+  "groups": [
+    {
+      "category": "Flowsheet - laboratory",
+      "group_id": "LG51070-7",
+      "group_name": "Hemoglobin A1c/Hemoglobin.total|MFr|Pt|ANYBldSerPl",
+      "parent_group": "Chem_DrugTox_Chal_Sero_Allergy<SAME:Comp|Prop|Tm|Syst (except intravascular and urine)><ANYBldSerPlas,ANYUrineUrineSed><ROLLUP:Method>"
+    }
+  ],
+  "answer_lists": [],
+  "map_to": []
+}
+```
+
+---
+
+### `GET /api/v1/loinc/panels/{loinc_num}`
+
+Expands parent panels and member items for a LOINC panel code.
+
+**Example Request**
+
+`GET /api/v1/loinc/panels/58410-2`
+
+**Response (`200 OK`)** *(abbreviated `members` list)*
+
+```json
+{
+  "loinc_num": "58410-2",
+  "long_common_name": "CBC panel - Blood by Automated count",
+  "panel_type": "Panel",
+  "parent_panels": [
+    {
+      "parent_loinc": "57022-6",
+      "parent_name": "CBC W Reflex Manual Diff Bld",
+      "required": ""
+    },
+    {
+      "parent_loinc": "57021-8",
+      "parent_name": "CBC W Auto Diff Bld",
+      "required": ""
+    },
+    {
+      "parent_loinc": "57782-5",
+      "parent_name": "CBC W ordered manual diff Bld",
+      "required": ""
+    }
+  ],
+  "members": [
+    {
+      "sequence": "1",
+      "loinc": "6690-2",
+      "name": "WBC # Bld Auto",
+      "display_name": "",
+      "required": "R",
+      "cardinality": ""
+    },
+    {
+      "sequence": "2",
+      "loinc": "789-8",
+      "name": "RBC # Bld Auto",
+      "display_name": "",
+      "required": "R",
+      "cardinality": ""
+    },
+    {
+      "sequence": "3",
+      "loinc": "718-7",
+      "name": "Hgb Bld-mCnc",
+      "display_name": "",
+      "required": "R",
+      "cardinality": ""
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/loinc/maps/snomed/{sctid}`
+
+Reverse lookup of LOINC terms whose parts map to a given SNOMED-CT concept ID.
+
+**Query Parameters**
+- `limit` (int, default `50`, range `1..200`)
+
+**Example Request**
+
+`GET /api/v1/loinc/maps/snomed/38082009?limit=2`
+
+**Response (`200 OK`)**
+
+```json
+{
+  "snomed_id": "38082009",
+  "count": 2,
+  "results": [
+    {
+      "code": "103750-6",
+      "long_common_name": "Hemoglobin [Moles/volume] in Venous cord blood",
+      "shortname": "Hgb BldCoV-SCnc",
+      "status": "ACTIVE",
+      "loinc_class": "HEM/BC",
+      "system": "BldCoV",
+      "scale_typ": "Qn",
+      "matched_part": {
+        "part_number": "LP14449-0",
+        "part_name": "Hemoglobin",
+        "part_type": "COMPONENT",
+        "equivalence": "equivalent"
+      }
+    },
+    {
+      "code": "104738-0",
+      "long_common_name": "Hemoglobin [Presence] in Stool from gastrointestinal lower",
+      "shortname": "Hgb Stl gastro lower Ql",
+      "status": "ACTIVE",
+      "loinc_class": "HEM/BC",
+      "system": "Stool^Patient.gastrointestinal.lower",
+      "scale_typ": "Ord",
+      "matched_part": {
+        "part_number": "LP14449-0",
+        "part_name": "Hemoglobin",
+        "part_type": "COMPONENT",
+        "equivalence": "equivalent"
+      }
+    }
+  ]
+}
+```
+
+---
+
+## ICD-10-CM
+
+### `POST /api/v1/icd10cm/query`
+
+Alias: `POST /icd10cm/query`
+
+Hybrid bilingual (English / Traditional Chinese) search over ICD-10-CM (FY 2027) diagnosis codes.
+
+**Request Body**
+
+```json
+{
+  "text": "第二型糖尿病",
+  "k": 2,
+  "chapter": null,
+  "section": null,
+  "billable_only": true,
+  "has_7th_char": null,
+  "rerank": false,
+  "rerank_candidates": 40,
+  "embed_model": null
+}
+```
+
+**Response (`200 OK`)**
+
+```json
+{
+  "terminology": "ICD-10-CM",
+  "query": "第二型糖尿病",
+  "k": 2,
+  "reranked": false,
+  "embed_model": "Alibaba-NLP/gte-multilingual-base",
+  "count": 2,
+  "results": [
+    {
+      "code": "E16.A2",
+      "desc": "Hypoglycemia level 2",
+      "chapter_num": "4",
+      "chapter_desc": "Endocrine, nutritional and metabolic diseases (E00-E89)",
+      "section_id": "E15-E16",
+      "section_desc": "Other disorders of glucose regulation and pancreatic internal secretion (E15-E16)",
+      "parent_code": "E16.A",
+      "is_leaf": true,
+      "is_billable_direct": true,
+      "has_7th_char": false,
+      "ancestors": [
+        {
+          "code": "E16",
+          "desc": "Other disorders of pancreatic internal secretion"
+        },
+        {
+          "code": "E16.A",
+          "desc": "Hypoglycemia level"
+        }
+      ],
+      "inclusion_terms": [
+        "Decreased blood glucose level 2"
+      ],
+      "seven_chr_extensions": [],
+      "score": 0.018033,
+      "scores": {
+        "dense": 0.80768,
+        "lexical": null,
+        "rrf": 0.018033,
+        "rerank": null,
+        "exact_match": false
+      }
+    },
+    {
+      "code": "E11.65",
+      "desc": "Type 2 diabetes mellitus with hyperglycemia",
+      "chapter_num": "4",
+      "chapter_desc": "Endocrine, nutritional and metabolic diseases (E00-E89)",
+      "section_id": "E08-E13",
+      "section_desc": "Diabetes mellitus (E08-E13)",
+      "parent_code": "E11.6",
+      "is_leaf": true,
+      "is_billable_direct": true,
+      "has_7th_char": false,
+      "ancestors": [
+        {
+          "code": "E11",
+          "desc": "Type 2 diabetes mellitus"
+        },
+        {
+          "code": "E11.6",
+          "desc": "Type 2 diabetes mellitus with other specified complications"
+        }
+      ],
+      "inclusion_terms": [],
+      "seven_chr_extensions": [],
+      "score": 0.017742,
+      "scores": {
+        "dense": 0.795361,
+        "lexical": null,
+        "rrf": 0.017742,
+        "rerank": null,
+        "exact_match": false
+      }
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/icd10cm/codes/{code}`
+
+Returns full details for an ICD-10-CM code (or 7th-character billable code), including chapter/section metadata, billability, 7th-character extensions, ancestors, children, tabular notes, alphabetic index entries, historical conversion links, and SNOMED-CT mappings.
+
+**Example Request**
+
+`GET /api/v1/icd10cm/codes/E11.9`
+
+**Response (`200 OK`)** *(abbreviated `snomed_mappings`)*
+
+```json
+{
+  "code": "E11.9",
+  "requested_code": "E11.9",
+  "desc": "Type 2 diabetes mellitus without complications",
+  "chapter_num": "4",
+  "chapter_desc": "Endocrine, nutritional and metabolic diseases (E00-E89)",
+  "section_id": "E08-E13",
+  "section_desc": "Diabetes mellitus (E08-E13)",
+  "parent_code": "E11",
+  "depth": 2,
+  "is_leaf": true,
+  "is_placeholder": false,
+  "is_billable_direct": true,
+  "has_7th_char": false,
+  "seven_chr_source": null,
+  "seven_chr_extensions": [],
+  "billable_codes": [
+    {
+      "billable_code": "E11.9",
+      "seventh_char": "",
+      "seventh_char_desc": "",
+      "full_desc": "Type 2 diabetes mellitus without complications"
+    }
+  ],
+  "ancestors": [
+    {
+      "code": "E11",
+      "desc": "Type 2 diabetes mellitus"
+    }
+  ],
+  "children": [],
+  "notes": {
+    "excludes1": [
+      "type 2 diabetes mellitus, without complications in remission (E11.A)"
+    ]
+  },
+  "index_entries": [
+    {
+      "source": "index",
+      "term_path": "Diabetes, diabetic (mellitus) (sugar)",
+      "code": "E11.9",
+      "manif": ""
+    },
+    {
+      "source": "index",
+      "term_path": "Diabetes, diabetic (mellitus) (sugar), type 2",
+      "code": "E11.9",
+      "manif": ""
+    }
+  ],
+  "conversion": {
+    "code": "E11.9",
+    "as_current": [],
+    "as_previous": [
+      {
+        "current_code": "E11.A",
+        "effective_date": "2025",
+        "previous_codes": "E11.9",
+        "anomaly_note": null
+      }
+    ]
+  },
+  "snomed_mappings": [
+    {
+      "concept_id": "44054006",
+      "preferred_term": "Type 2 diabetes mellitus",
+      "fsn": "Diabetes mellitus type 2 (disorder)",
+      "semantic_tag": "disorder",
+      "map_target": "E11.9",
+      "map_rule": "TRUE",
+      "map_advice": "ALWAYS E11.9"
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/icd10cm/codes/{code}/hierarchy`
+
+Traverses ancestors and/or descendants of an ICD-10-CM code.
+
+**Query Parameters**
+- `direction` (`"ancestors" | "descendants" | "both"`, default `"both"`)
+- `max_depth` (int, default `3`, range `1..6`)
+- `limit` (int, default `50`, range `1..200`)
+
+**Example Request**
+
+`GET /api/v1/icd10cm/codes/E11.9/hierarchy?direction=both&max_depth=2&limit=3`
+
+**Response (`200 OK`)**
+
+```json
+{
+  "code": "E11.9",
+  "desc": "Type 2 diabetes mellitus without complications",
+  "chapter_num": "4",
+  "chapter_desc": "Endocrine, nutritional and metabolic diseases (E00-E89)",
+  "section_id": "E08-E13",
+  "section_desc": "Diabetes mellitus (E08-E13)",
+  "ancestors": [
+    {
+      "code": "E11",
+      "desc": "Type 2 diabetes mellitus"
+    }
+  ],
+  "descendants": []
+}
+```
+
+---
+
+### `GET /api/v1/icd10cm/conversion/{code}`
+
+Looks up ICD-10-CM historical code conversions (`as_current` and `as_previous`).
+
+**Example Request**
+
+`GET /api/v1/icd10cm/conversion/E11.9`
+
+**Response (`200 OK`)**
+
+```json
+{
+  "code": "E11.9",
+  "as_current": [],
+  "as_previous": [
+    {
+      "current_code": "E11.A",
+      "effective_date": "2025",
+      "previous_codes": "E11.9",
+      "anomaly_note": null
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/icd10cm/drugs`
+
+Searches the ICD-10-CM Table of Drugs and Chemicals by substance name or T-code.
+
+**Query Parameters**
+- `q` (string, required, min length `1`)
+- `limit` (int, default `25`, range `1..100`)
+
+**Example Request**
+
+`GET /api/v1/icd10cm/drugs?q=acetaminophen&limit=2`
+
+**Response (`200 OK`)**
+
+```json
+{
+  "query": "acetaminophen",
+  "count": 1,
+  "results": [
+    {
+      "letter": "A",
+      "substance": "Acetaminophen",
+      "term_path": "Acetaminophen",
+      "nemod": "",
+      "poisoning_accidental": "T39.1X1",
+      "poisoning_self_harm": "T39.1X2",
+      "poisoning_assault": "T39.1X3",
+      "poisoning_undetermined": "T39.1X4",
+      "adverse_effect": "T39.1X5",
+      "underdosing": "T39.1X6",
+      "see": "",
+      "see_also": ""
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/icd10cm/neoplasms`
+
+Searches the ICD-10-CM Table of Neoplasms by anatomical site or C/D code.
+
+**Query Parameters**
+- `q` (string, required, min length `1`)
+- `limit` (int, default `25`, range `1..100`)
+
+**Example Request**
+
+`GET /api/v1/icd10cm/neoplasms?q=lung&limit=2`
+
+**Response (`200 OK`)**
+
+```json
+{
+  "query": "lung",
+  "count": 2,
+  "results": [
+    {
+      "term_path": "lung",
+      "nemod": "",
+      "malignant_primary": "C34.9-",
+      "malignant_secondary": "C78.0-",
+      "ca_in_situ": "D02.2-",
+      "benign": "D14.3-",
+      "uncertain_behavior": "D38.1",
+      "unspecified_behavior": "D49.1",
+      "see": "",
+      "see_also": ""
+    },
+    {
+      "term_path": "bronchiogenic, bronchogenic (lung)",
+      "nemod": "(lung)",
+      "malignant_primary": "C34.9-",
+      "malignant_secondary": "C78.0-",
+      "ca_in_situ": "D02.2-",
+      "benign": "D14.3-",
+      "uncertain_behavior": "D38.1",
+      "unspecified_behavior": "D49.1",
+      "see": "",
+      "see_also": ""
+    }
+  ]
+}
+```
+
+---
+
+## ICD-10-PCS
+
+### `POST /api/v1/icd10pcs/query`
+
+Alias: `POST /icd10pcs/query`
+
+Hybrid bilingual (English / Traditional Chinese) search over ICD-10-PCS FY 2027 procedure codes and 3-character table headers.
+
+**Request Body**
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `text` | `string` | *(required)* | English or Traditional Chinese query text |
+| `k` | `int` | `10` | Number of results (`1`–`100`) |
+| `section` | `string \| null` | `null` | Section code or name, e.g. `"0"` or `"Medical and Surgical"` |
+| `table` | `string \| null` | `null` | 3-character table prefix, e.g. `"021"` or `"3E0"` |
+| `body_system` | `string \| null` | `null` | Body system code or name, e.g. `"2"` or `"Heart and Great Vessels"` |
+| `root_operation` | `string \| null` | `null` | Root operation code or name, e.g. `"1"` or `"Bypass"` |
+| `approach` | `string \| null` | `null` | Approach code or name, e.g. `"0"`, `"3"`, `"Percutaneous"` |
+| `billable_only` | `bool \| null` | `null` | Filter to valid 7-character billable codes (`true`) or 3-character headers (`false`) |
+| `new_tech_group` | `int \| null` | `null` | New Technology Group number filter (Section `X`, `1`–`99`) |
+| `is_addendum` | `bool \| null` | `null` | Filter to FY 2027 addenda additions (`true`) or baseline codes (`false`) |
+| `rerank` | `bool` | `false` | Apply optional second-stage reranking |
+| `rerank_candidates` | `int` | `40` | Candidate pool size for reranker (`1`–`120`) |
+| `embed_model` | `string \| null` | `null` | Optional embedding model ID selecting a specific built USearch DB |
+
+```json
+{
+  "text": "冠狀動脈繞道手術",
+  "k": 2,
+  "billable_only": true,
+  "rerank": false
+}
+```
+
+**Response (`200 OK`)**
+
+```json
+{
+  "terminology": "ICD-10-PCS",
+  "query": "冠狀動脈繞道手術",
+  "k": 2,
+  "reranked": false,
+  "embed_model": "Alibaba-NLP/gte-multilingual-base",
+  "count": 2,
+  "results": [
+    {
+      "code": "02Q03ZZ",
+      "order_number": 5382,
+      "table_code": "02Q",
+      "section_code": "0",
+      "section_name": "Medical and Surgical",
+      "body_system_code": "2",
+      "body_system_name": "Heart and Great Vessels",
+      "root_operation_code": "Q",
+      "root_operation_name": "Repair",
+      "approach_code": "3",
+      "approach_name": "Percutaneous",
+      "is_billable": true,
+      "is_addendum": false,
+      "new_tech_group": null,
+      "short_desc": "Repair Coronary Artery, One Artery, Percutaneous Approach",
+      "long_desc": "Repair Coronary Artery, One Artery, Percutaneous Approach",
+      "score": 0.018033,
+      "scores": {
+        "dense": 0.802586,
+        "lexical": null,
+        "rrf": 0.018033,
+        "rerank": null,
+        "exact_match": false
+      }
+    },
+    {
+      "code": "02Q04ZZ",
+      "order_number": 5383,
+      "table_code": "02Q",
+      "section_code": "0",
+      "section_name": "Medical and Surgical",
+      "body_system_code": "2",
+      "body_system_name": "Heart and Great Vessels",
+      "root_operation_code": "Q",
+      "root_operation_name": "Repair",
+      "approach_code": "4",
+      "approach_name": "Percutaneous Endoscopic",
+      "is_billable": true,
+      "is_addendum": false,
+      "new_tech_group": null,
+      "short_desc": "Repair Coronary Artery, One Artery, Perc Endo Approach",
+      "long_desc": "Repair Coronary Artery, One Artery, Percutaneous Endoscopic Approach",
+      "score": 0.017742,
+      "scores": {
+        "dense": 0.802216,
+        "lexical": null,
+        "rrf": 0.017742,
+        "rerank": null,
+        "exact_match": false
+      }
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/icd10pcs/codes/{code}`
+
+Returns full details for a 7-character billable ICD-10-PCS code or 3-character table header, including decoded 7-axis metadata, table header summary, and addenda/new-tech flags.
+
+**Response (`200 OK`)** *(for `GET /api/v1/icd10pcs/codes/021009W`)*
+
+```json
+{
+  "code": "021009W",
+  "order_number": 3212,
+  "table_code": "021",
+  "section": {
+    "code": "0",
+    "name": "Medical and Surgical"
+  },
+  "body_system": {
+    "code": "2",
+    "name": "Heart and Great Vessels"
+  },
+  "root_operation": {
+    "code": "1",
+    "name": "Bypass"
+  },
+  "axes": {
+    "section": "0",
+    "body_system": "2",
+    "root_operation": "1",
+    "body_part": "0",
+    "approach": "0",
+    "approach_name": "Open",
+    "device": "9",
+    "qualifier": "W"
+  },
+  "is_billable": true,
+  "is_addendum": false,
+  "addendum_action": null,
+  "new_tech_group": null,
+  "short_desc": "Bypass 1 Cor Art from Aorta with Autol Vn, Open Approach",
+  "long_desc": "Bypass Coronary Artery, One Artery from Aorta with Autologous Venous Tissue, Open Approach",
+  "table_header": {
+    "table_code": "021",
+    "order_number": 3200,
+    "short_desc": "Heart and Great Vessels, Bypass",
+    "long_desc": "Heart and Great Vessels, Bypass",
+    "valid_code_count": 848
+  },
+  "children_sample": []
+}
+```
+
+---
+
+### `GET /api/v1/icd10pcs/codes/{code}/hierarchy`
+
+Returns section/table ancestors and valid 7-character descendant codes for a 3-character table header or 7-character code.
+
+**Query Parameters**: `direction` (`ancestors` | `descendants` | `both`, default `both`), `limit` (`1`–`500`, default `50`).
+
+**Response (`200 OK`)** *(for `GET /api/v1/icd10pcs/codes/021/hierarchy?limit=2`)*
+
+```json
+{
+  "code": "021",
+  "order_number": 3200,
+  "is_billable": false,
+  "short_desc": "Heart and Great Vessels, Bypass",
+  "long_desc": "Heart and Great Vessels, Bypass",
+  "ancestors": [
+    {
+      "level": "section",
+      "code": "0",
+      "name": "Medical and Surgical"
+    }
+  ],
+  "total_descendants": 848,
+  "descendants": [
+    {
+      "code": "0210083",
+      "order_number": 3201,
+      "is_billable": true,
+      "is_addendum": false,
+      "short_desc": "Bypass 1 Cor Art from Cor Art with Zooplastic, Open Approach",
+      "long_desc": "Bypass Coronary Artery, One Artery from Coronary Artery with Zooplastic Tissue, Open Approach"
+    },
+    {
+      "code": "0210088",
+      "order_number": 3202,
+      "is_billable": true,
+      "is_addendum": false,
+      "short_desc": "Bypass 1 Cor Art from R Int Mammary w Zooplastic, Open",
+      "long_desc": "Bypass Coronary Artery, One Artery from Right Internal Mammary with Zooplastic Tissue, Open Approach"
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/icd10pcs/range`
+
+Looks up ICD-10-PCS codes within an inclusive CMS tabular order range `[start, end]`.
+
+**Query Parameters**: `start` (required, 1–7 chars), `end` (required, 1–7 chars), `billable_only` (`bool | null`, default `true`), `limit` (`1`–`1000`, default `200`).
+
+**Response (`200 OK`)** *(for `GET /api/v1/icd10pcs/range?start=0210093&end=021009W&limit=2`)*
+
+```json
+{
+  "start": "0210093",
+  "end": "021009W",
+  "order_start": 3207,
+  "order_end": 3212,
+  "total_in_range": 6,
+  "count": 2,
+  "results": [
+    {
+      "code": "0210093",
+      "order_number": 3207,
+      "table_code": "021",
+      "section_code": "0",
+      "is_billable": true,
+      "is_addendum": false,
+      "new_tech_group": null,
+      "short_desc": "Bypass 1 Cor Art from Cor Art with Autol Vn, Open Approach",
+      "long_desc": "Bypass Coronary Artery, One Artery from Coronary Artery with Autologous Venous Tissue, Open Approach"
+    },
+    {
+      "code": "0210098",
+      "order_number": 3208,
+      "table_code": "021",
+      "section_code": "0",
+      "is_billable": true,
+      "is_addendum": false,
+      "new_tech_group": null,
+      "short_desc": "Bypass 1 Cor Art from R Int Mammary w Autol Vn, Open",
+      "long_desc": "Bypass Coronary Artery, One Artery from Right Internal Mammary with Autologous Venous Tissue, Open Approach"
+    }
+  ]
+}
+```
+
+---
+
+### `GET /api/v1/icd10pcs/addenda`
+
+Lists FY 2027 ICD-10-PCS Order File addenda additions (`order_addenda_2027.txt`).
+
+**Query Parameters**: `section` (`string | null`, optional section code/name filter), `limit` (`1`–`1000`, default `200`).
+
+**Response (`200 OK`)** *(for `GET /api/v1/icd10pcs/addenda?limit=2`)*
+
+```json
+{
+  "total": 95,
+  "count": 2,
+  "results": [
+    {
+      "code": "02703Z7",
+      "action": "Add",
+      "order_number": 4176,
+      "table_code": "027",
+      "section_code": "0",
+      "is_billable": true,
+      "new_tech_group": null,
+      "short_desc": "Dilation of 1 Cor Art, Cut Bln, Perc Approach",
+      "long_desc": "Dilation of Coronary Artery, One Artery, Cutting Balloon, Percutaneous Approach"
+    },
+    {
+      "code": "02703Z8",
+      "action": "Add",
+      "order_number": 4177,
+      "table_code": "027",
+      "section_code": "0",
+      "is_billable": true,
+      "new_tech_group": null,
+      "short_desc": "Dilation of 1 Cor Art, Scor Bln, Perc Approach",
+      "long_desc": "Dilation of Coronary Artery, One Artery, Scoring Balloon, Percutaneous Approach"
+    }
+  ]
+}
+```
+
+---
+
+## Error Responses
+
+### `404 Not Found`
+
+Returned when a requested SNOMED-CT concept, LOINC code/panel, ICD-10-CM code, ICD-10-PCS code/range, or specified `embed_model` index does not exist.
+
+```json
+{
+  "detail": "SNOMED-CT concept '999999999' not found"
+}
+```
+
+### `422 Unprocessable Entity`
+
+Returned when request validation fails (for example, a blank `text` or `q` parameter, an invalid ICD-10-PCS range where `start > end`, or out-of-range `k` / `limit` / `max_depth`).
+
+```json
+{
+  "detail": "text must not be blank"
+}
+```

@@ -1,25 +1,27 @@
-# Bilingual SNOMED-CT, LOINC & ICD-10-CM Knowledge Databases and Query API
+# Bilingual SNOMED-CT, LOINC, ICD-10-CM & ICD-10-PCS Knowledge Databases and Query API
 
-Embedded hybrid knowledge databases (SQLite relational/graph + FTS5 lexical + USearch `float16` dense vectors) and FastAPI query service for **SNOMED CT International Edition (2023-01-31)**, **LOINC (2.83)**, and **ICD-10-CM (FY 2027)**, supporting **English** and **Traditional Chinese (`zh-TW`)** queries with **22–39 ms mean CPU-only query latency** and zero Docker dependencies.
+Embedded hybrid knowledge databases (SQLite relational/graph + FTS5 lexical + USearch `float16` dense vectors) and FastAPI query service for **SNOMED CT International Edition (2026-12-01)**, **LOINC (2.83)**, **ICD-10-CM (FY 2027)**, and **ICD-10-PCS (FY 2027)**, supporting **English** and **Traditional Chinese (`zh-TW`)** queries with **22–39 ms mean CPU-only query latency** and zero Docker dependencies.
 
 ## Architecture Overview
 
-- **Embedding Model**: `Alibaba-NLP/gte-multilingual-base` (768-d, `CLS` pooling; `float16` PyTorch on GPU for fast corpus indexing, and `onnx-community/gte-multilingual-base` FP32 `onnx/model.onnx` via ONNX Runtime on CPU with 1.00000 cosine parity)
-- **Second-Stage Reranker (Opt-In)**: `Qwen/Qwen3-Reranker-0.6B` (`float16`, defaults to `rerank=false` for sub-40 ms CPU latency; pass `rerank=true` when higher-precision cross-encoder reranking is needed)
+- **Embedding Models**: `Alibaba-NLP/gte-multilingual-base` (default, 768-d, `CLS` pooling; `float16` PyTorch on GPU for fast corpus indexing, and `onnx-community/gte-multilingual-base` FP32 `onnx/model.onnx` via ONNX Runtime on CPU with 1.00000 cosine parity). Additional model-specific USearch DBs (`NeuML/pubmedbert-base-embeddings`, `Qwen/Qwen3-Embedding-0.6B`, `intfloat/multilingual-e5-small`) are supported via `--embed-model` / `KNOWLEDGE_DB_EMBED_MODEL` and selectable per query.
+- **Second-Stage Rerankers (Opt-In)**: `Qwen/Qwen3-Reranker-0.6B` (`float16`, defaults to `rerank=false` for sub-40 ms CPU latency; pass `rerank=true` when higher-precision reranking is needed) and `CrossEncoderReranker` (dual-backend ONNX Runtime CPU / PyTorch GPU-or-CPU supporting `Alibaba-NLP/gte-multilingual-reranker-base`, `jinaai/jina-reranker-v2-base-multilingual`, `BAAI/bge-reranker-v2-m3`, `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, or custom Hugging Face / ONNX models via `--rerank-model` / `KNOWLEDGE_DB_RERANK_MODEL`).
 - **Vector Store**: USearch `float16` HNSW inner-product indexes (`connectivity=32`, `expansion_search=384` restored on load; exact subset scan fallback for selective filters) + `.vectors.f16.npy` memmaps
 - **Relational, Graph & Lexical Store**:
-  - **SNOMED-CT** (`SNOMED-CT/db/snomed_20230131.sqlite`): Snapshot RF2 tables, materialized `concept_summary` for all `359,110` active concepts, `description_fts` (CJK bigrams + English tokens), `Is-A` ancestor/descendant BFS traversal, defining attributes, `Is-A` graph centrality priors, `AssociationRefset` replacement links, and ICD-10 / CTV3 / ICD-O maps.
+  - **SNOMED-CT** (`SNOMED-CT/db/snomed_20261201.sqlite`): Snapshot RF2 tables, materialized `concept_summary` for all `389,089` active concepts (`541,388` total), `description_fts` (CJK bigrams + English tokens), `Is-A` ancestor/descendant BFS traversal, defining attributes, `Is-A` graph centrality priors, `AssociationRefset` replacement links, and ICD-10 / CTV3 / ICD-O maps.
   - **LOINC** (`LOINC/db/loinc_2.83.sqlite`): Core + accessory tables (`Part`, `PanelsAndForms`, `GroupFile`, `ComponentHierarchyBySystem`, `AnswerList`, `ConsumerName`, `MapTo`, `PartRelatedCodeMapping`), OpenCC `s2twp` Taiwan Traditional Chinese conversion of `zhCN5LinguisticVariant.csv`, `loinc_fts` with Cross-Strait phrasing expansion & single-character analyte splitting, and `COMMON_TEST_RANK` / `COMMON_ORDER_RANK` / `universal_lab_orders` priors.
   - **ICD-10-CM** (`ICD10-CM/db/icd10cm_2027.sqlite`): FY 2027 tabular hierarchy (`22` chapters, `297` sections, `47,025` `<diag>` nodes), `46,780` indexed non-placeholder nodes (`icd10cm_summary`, using standalone `<desc>` for undiluted cross-lingual embeddings), `74,955` expanded `billable_codes` (with `508` `<sevenChrDef>` extension sets and `X` padding), `diag_notes` (`inclusionTerm`, `excludes1/2`, `codeFirst`, `useAdditionalCode`, `codeAlso`), `index_entries` (Alphabetic + External Cause indexes), `drug_table`, `neoplasm_table`, cleaned FY 2027 `conversion_table`, and `icd10cm_fts`.
+  - **ICD-10-PCS** (`ICD10-PCS/db/icd10pcs_2027.sqlite`): FY 2027 CMS Order File (`17` sections, `920` 3-character table headers, `79,351` 7-character valid billable codes, `80,271` indexed records), `95` FY 2027 addenda additions (`order_addenda_2027.txt`), 7-axis decoding (Section, Body System, Root Operation, Body Part, Approach, Device, Qualifier), and `icd10pcs_fts`.
 
 ## Prerequisites & Data Layout
 
-- **Python environment**: `.venv/` (Python 3.12.12 with `torch` CUDA 12.6, `onnxruntime`, `transformers`, `usearch`, `fastapi`, `uvicorn`, `opencc-python-reimplemented`).
+- **Python environment**: `.venv/` (Python 3.12.12 with `torch` CUDA 12.6, `onnxruntime`, `transformers`, `usearch`, `fastapi`, `uvicorn`, `opencc-python-reimplemented`, `python-dotenv`).
 - **Raw datasets**:
-  - `SNOMED-CT/data/SnomedCT_InternationalRF2_PRODUCTION_20230131T120000Z/Snapshot/`
+  - `SNOMED-CT/data/SnomedCT_InternationalRF2_PRODUCTION_20261201T120000Z/Snapshot/`
   - `LOINC/data/` (`LoincTable/`, `AccessoryFiles/`)
   - `ICD10-CM/data/` (`icd10cm-table-and-index-2027.zip`, `ICD-10-CM-CONVERSION-TABLE-FY2027.xlsx`)
-- **Model cache**: `models/` (or override via `KNOWLEDGE_DB_MODELS_DIR`). `GteMultilingualEmbedder`, `Qwen3Embedder`, and `Qwen3Reranker` try `local_files_only=True` first and fall back to Hugging Face Hub if not cached.
+  - `ICD10-PCS/data/` (`icd10pcs_order_2027.txt`, `order_addenda_2027.txt`)
+- **Model cache**: `models/` (or override via `KNOWLEDGE_DB_MODELS_DIR`). Embedders and rerankers try `local_files_only=True` first and fall back to Hugging Face Hub if not cached.
 
 ---
 
@@ -41,25 +43,41 @@ Use `scripts/build_all.py` to build the SQLite databases, encode `search_doc` te
 .venv/bin/python scripts/build_all.py --target loinc --sqlite-only
 .venv/bin/python scripts/build_all.py --target snomed --sqlite-only
 .venv/bin/python scripts/build_all.py --target icd10cm --sqlite-only
+.venv/bin/python scripts/build_all.py --target icd10pcs --sqlite-only
 
 # Generate only vector embeddings + USearch indexes from existing SQLite summary tables
 .venv/bin/python scripts/build_all.py --target loinc --vectors-only --batch-size 64 --chunk-size 4096
 .venv/bin/python scripts/build_all.py --target snomed --vectors-only --batch-size 64 --chunk-size 4096
 .venv/bin/python scripts/build_all.py --target icd10cm --vectors-only --batch-size 64 --chunk-size 4096
+.venv/bin/python scripts/build_all.py --target icd10pcs --vectors-only --batch-size 64 --chunk-size 4096
 ```
 
 ### Build Options & Resumability
 
-- `--target {all,snomed,loinc,icd10cm}`: Select which terminology database(s) to build.
+- `--target {all,snomed,loinc,icd10cm,icd10pcs}`: Select which terminology database(s) to build.
 - `--sqlite-only` / `--vectors-only`: Run either the SQLite/FTS5 build or GPU vector indexing independently.
+- `--embed-model`: Embedding model ID for vector DB build (writes `<prefix>.<model_slug>.{usearch,vectors.f16.npy,meta.json}`).
 - `--batch-size` (default `64`) & `--chunk-size` (default `4096`): Vector encoding uses token-budget batching (`max_tokens_per_batch=8192` for GTE on GPU) to stay within 8 GB VRAM and writes `.ckpt.json` checkpoints after each chunk so interrupted runs resume automatically.
 - `--device`: Optional device override (e.g. `cuda` or `cpu`).
 
-### Built Database Footprint
+### Built Database Footprint (`Alibaba-NLP/gte-multilingual-base`)
 
-- `SNOMED-CT/db/`: `snomed_20230131.sqlite` (2.4 GiB), `snomed_20230131.usearch` (621 MiB), `snomed_20230131.vectors.f16.npy` (527 MiB)
-- `LOINC/db/`: `loinc_2.83.sqlite` (1.1 GiB), `loinc_2.83.usearch` (195 MiB), `loinc_2.83.vectors.f16.npy` (165 MiB)
+- `SNOMED-CT/db/`: `snomed_20261201.sqlite` (2.6 GiB), `snomed_20261201.Alibaba-NLP__gte-multilingual-base.usearch` (673 MiB), `snomed_20261201.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy` (570 MiB)
+- `LOINC/db/`: `loinc_2.83.sqlite` (1.1 GiB), `loinc_2.83.Alibaba-NLP__gte-multilingual-base.usearch` (195 MiB), `loinc_2.83.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy` (165 MiB)
 - `ICD10-CM/db/`: `icd10cm_2027.sqlite` (137 MiB), `icd10cm_2027.Alibaba-NLP__gte-multilingual-base.usearch` (81 MiB), `icd10cm_2027.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy` (69 MiB)
+- `ICD10-PCS/db/`: `icd10pcs_2027.sqlite` (99 MiB), `icd10pcs_2027.Alibaba-NLP__gte-multilingual-base.usearch` (139 MiB), `icd10pcs_2027.Alibaba-NLP__gte-multilingual-base.vectors.f16.npy` (118 MiB)
+
+### Syncing Prebuilt Databases with Hugging Face Hub
+
+Use `scripts/download_hf.py` and `scripts/upload_hf.py` (reads `HF_TOKEN` and `HF_REPO_ID` from `.env` or environment variables):
+
+```bash
+# Download & verify prebuilt SQLite + vector DBs
+.venv/bin/python scripts/download_hf.py --target all
+
+# Upload prepared DBs (all targets and all built embedding models)
+.venv/bin/python scripts/upload_hf.py --target all --all-models
+```
 
 ---
 
@@ -74,8 +92,10 @@ Launch the FastAPI server with `scripts/serve.py`:
 - `--host` (default `127.0.0.1`): Bind address.
 - `--port` (default `8000`): TCP port.
 - `--warmup`: Preloads SQLite indexes, USearch memmaps, and the default embedding model on startup so the first request has no cold-start delay.
+- `--embed-model`: Default embedding model ID / vector DB to serve.
+- `--rerank-model`: Default reranker model ID to serve (`Qwen/Qwen3-Reranker-0.6B` or a `CrossEncoderReranker` model ID).
 
-Interactive OpenAPI / Swagger UI is available at `http://127.0.0.1:8000/docs`.
+Interactive OpenAPI / Swagger UI is available at `http://127.0.0.1:8000/docs`. See [API.md](file:///storage/knowledge-db/API.md) for the full REST API reference.
 
 ---
 
@@ -86,8 +106,9 @@ Interactive OpenAPI / Swagger UI is available at `http://127.0.0.1:8000/docs`.
 - `POST /api/v1/snomed/query` (alias: `POST /snomed/query`)
 - `POST /api/v1/loinc/query` (alias: `POST /loinc/query`)
 - `POST /api/v1/icd10cm/query` (alias: `POST /icd10cm/query`)
+- `POST /api/v1/icd10pcs/query` (alias: `POST /icd10pcs/query`)
 
-Queries default to `"rerank": false` for fast sub-40 ms CPU latency; set `"rerank": true` to enable optional second-stage `Qwen3-Reranker-0.6B` scoring.
+Queries default to `"rerank": false` for fast sub-40 ms CPU latency; set `"rerank": true` to enable optional second-stage reranker scoring.
 
 ```bash
 # Query SNOMED-CT (Traditional Chinese, fast default)
@@ -104,6 +125,11 @@ curl -X POST http://127.0.0.1:8000/api/v1/loinc/query \
 curl -X POST http://127.0.0.1:8000/api/v1/icd10cm/query \
   -H "Content-Type: application/json" \
   -d '{"text": "急性心肌梗塞", "k": 5, "billable_only": true}'
+
+# Query ICD-10-PCS (Traditional Chinese, valid 7-char billable filter)
+curl -X POST http://127.0.0.1:8000/api/v1/icd10pcs/query \
+  -H "Content-Type: application/json" \
+  -d '{"text": "冠狀動脈繞道手術", "k": 5, "billable_only": true}'
 ```
 
 *(If `HTTP_PROXY` is set in your shell, pass `--noproxy 127.0.0.1` to `curl` or `httpx.Client(trust_env=False)` in Python.)*
@@ -121,6 +147,10 @@ curl -X POST http://127.0.0.1:8000/api/v1/icd10cm/query \
 - `GET /api/v1/icd10cm/conversion/{code}` — FY 2027 historical conversion lookup (`current <-> previous`)
 - `GET /api/v1/icd10cm/drugs?q=...&limit=25` — search Table of Drugs and Chemicals
 - `GET /api/v1/icd10cm/neoplasms?q=...&limit=25` — search Table of Neoplasms
+- `GET /api/v1/icd10pcs/codes/{code}` — full ICD-10-PCS code or 3-character table header details, 7-axis breakdown, and addenda/new-tech flags
+- `GET /api/v1/icd10pcs/codes/{code}/hierarchy?direction=both&limit=50` — section/table ancestors and 7-char valid code descendants
+- `GET /api/v1/icd10pcs/range?start=...&end=...&billable_only=true&limit=200` — CMS tabular order range lookup
+- `GET /api/v1/icd10pcs/addenda?section=...&limit=200` — FY 2027 Order File addenda additions
 - `GET /health`, `GET /api/v1/models`, & `GET /api/v1/stats`
 
 ### CLI & Python Client Usage
@@ -129,6 +159,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/icd10cm/query \
 .venv/bin/python scripts/query.py snomed "急性心肌梗塞" -k 5
 .venv/bin/python scripts/query.py loinc "血清肌酸酐" -k 5
 .venv/bin/python scripts/query.py icd10cm "第二型糖尿病" -k 5
+.venv/bin/python scripts/query.py icd10pcs "冠狀動脈繞道手術" -k 5 --billable-only
 ```
 
 ```python
@@ -137,7 +168,8 @@ from knowledge_db.client import KnowledgeDBClient
 client = KnowledgeDBClient()
 snomed_hits = client.query_snomed("高血壓", k=5)
 loinc_hits = client.query_loinc("空腹血糖 血清", k=5)
-icd10_hits = client.query_icd10cm("急性心肌梗塞", k=5, billable_only=True)
+icd10cm_hits = client.query_icd10cm("急性心肌梗塞", k=5, billable_only=True)
+icd10pcs_hits = client.query_icd10pcs("冠狀動脈繞道手術", k=5, billable_only=True)
 ```
 
 ---
