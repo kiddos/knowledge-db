@@ -8,31 +8,12 @@ import os
 import pathlib
 import sys
 
+from dotenv import load_dotenv
 from huggingface_hub import CommitOperationAdd, HfApi
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
-
-
-def _load_dotenv(env_path: pathlib.Path) -> None:
-    """Load simple KEY=VALUE pairs from a .env file into os.environ if unset."""
-    if not env_path.is_file():
-        return
-    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        key = key.strip()
-        if key.startswith("export "):
-            key = key[len("export "):].strip()
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-            value = value[1:-1]
-        if key:
-            os.environ.setdefault(key, value)
-
 
 from knowledge_db.config import (
     EMBED_MODEL_ID,
@@ -112,7 +93,7 @@ def _format_size(num_bytes: int) -> str:
 
 
 def main() -> None:
-    _load_dotenv(ROOT / ".env")
+    load_dotenv(ROOT / ".env")
     parser = argparse.ArgumentParser(
         description="Upload prepared SNOMED-CT, LOINC, and ICD-10-CM databases to Hugging Face Hub."
     )
