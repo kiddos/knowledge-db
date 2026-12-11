@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import os
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from knowledge_db.client import KnowledgeDBClient
+from knowledge_db.embeddings import configure_hf_ssl_verification
 from knowledge_db.config import (
     DEFAULT_RERANK,
     DEFAULT_RERANK_CANDIDATES,
@@ -197,11 +199,19 @@ class QueryResponse(BaseModel):
 
 def create_app(
     client: KnowledgeDBClient | None = None,
-    warmup_on_startup: bool = False,
+    warmup_on_startup: bool | None = None,
     embed_model: str | None = None,
     rerank_model: str | None = None,
 ) -> FastAPI:
     """Create a FastAPI application wired to a KnowledgeDBClient."""
+    if warmup_on_startup is None:
+        warmup_on_startup = os.environ.get("KNOWLEDGE_DB_WARMUP", "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+    if os.environ.get("KNOWLEDGE_DB_IGNORE_SSL", "").strip().lower() in {"1", "true", "yes"}:
+        configure_hf_ssl_verification(verify=False)
 
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):

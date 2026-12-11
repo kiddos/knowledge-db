@@ -74,7 +74,7 @@ Use `scripts/build_all.py` to build the SQLite databases, encode `search_doc` te
 
 ### Syncing Prebuilt Databases with Hugging Face Hub
 
-Use `scripts/download_hf.py` and `scripts/upload_hf.py` (reads `HF_TOKEN` and `HF_REPO_ID` from `.env` or environment variables):
+Use `scripts/download_hf.py` (downloads anonymously from the public `kiddoos/knowledge-db` dataset without requiring `HF_TOKEN`) and `scripts/upload_hf.py` (reads `HF_TOKEN` and `HF_REPO_ID` from `.env` or environment variables):
 
 ```bash
 # Download & verify prebuilt SQLite + vector DBs
@@ -96,6 +96,7 @@ Launch the FastAPI server with `scripts/serve.py`:
 
 - `--host` (default `127.0.0.1`): Bind address.
 - `--port` (default `8000`): TCP port.
+- `--workers` (default `1`): Number of Uvicorn worker processes.
 - `--warmup`: Preloads SQLite indexes, USearch memmaps, and the default embedding model on startup so the first request has no cold-start delay.
 - `--embed-model`: Default embedding model ID / vector DB to serve.
 - `--rerank-model`: Default reranker model ID to serve (`Qwen/Qwen3-Reranker-0.6B` or a `CrossEncoderReranker` model ID).
