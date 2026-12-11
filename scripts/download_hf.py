@@ -36,6 +36,7 @@ from knowledge_db.config import (
 _SQLITE_MAGIC = b"SQLite format 3\x00"
 _NUMPY_MAGIC = b"\x93NUMPY"
 _CHUNK_BYTES = 8 * 1024 * 1024
+DEFAULT_HF_REPO_ID = "kiddoos/knowledge-db"
 
 _SQLITE_PATHS: dict[str, pathlib.Path] = {
     "snomed": SNOMED_SQLITE_PATH,
@@ -261,7 +262,7 @@ def main() -> None:
         "repo_id",
         nargs="?",
         default=None,
-        help="Source Hugging Face repository ID (default: HF_REPO_ID or <username>/knowledge-db)",
+        help=f"Source Hugging Face repository ID (default: HF_REPO_ID or {DEFAULT_HF_REPO_ID})",
     )
     parser.add_argument(
         "--target",
@@ -331,7 +332,8 @@ def main() -> None:
     parser.add_argument(
         "--token",
         default=None,
-        help="Hugging Face API token (defaults to HF_TOKEN env var or cached login)",
+        help=
+        "Optional Hugging Face API token for private repositories (not required for the public dataset)",
     )
     parser.add_argument(
         "--dry-run",
@@ -349,11 +351,9 @@ def main() -> None:
                (args.target,))
     output_dir = args.output_dir.resolve()
 
-    api = HfApi(token=args.token)
-    repo_id = args.repo_id or os.environ.get("HF_REPO_ID")
-    if not repo_id:
-        username = api.whoami()["name"]
-        repo_id = f"{username}/knowledge-db"
+    token: str | bool = args.token if args.token is not None else False
+    api = HfApi(token=token)
+    repo_id = args.repo_id or os.environ.get("HF_REPO_ID") or DEFAULT_HF_REPO_ID
 
     remote_files = _discover_remote_paths(
         api=api,
@@ -393,7 +393,7 @@ def main() -> None:
                 revision=args.revision,
                 local_dir=output_dir,
                 force_download=args.force,
-                token=args.token,
+                token=token,
             )
             local_path = pathlib.Path(downloaded)
 
