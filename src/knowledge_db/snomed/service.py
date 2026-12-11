@@ -23,7 +23,13 @@ from knowledge_db.config import (
     SNOMED_USEARCH_PATH,
     SNOMED_VECTORS_PATH,
 )
-from knowledge_db.hybrid import VectorStore, run_fts_search, run_hybrid_retrieval
+from knowledge_db.hybrid import (
+    VectorStore,
+    open_readonly_sqlite,
+    run_fts_search,
+    run_hybrid_retrieval,
+    warm_sqlite_tables,
+)
 from knowledge_db.text_utils import normalize_whitespace
 
 _ = LOINC_QUERY_INSTRUCTION  # keep config import grouping explicit
@@ -80,16 +86,17 @@ class SnomedService:
     def _conn(self) -> sqlite3.Connection:
         conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
         if conn is None:
-            if not self.sqlite_path.exists():
-                raise FileNotFoundError(f"SNOMED-CT SQLite database not found: {self.sqlite_path}")
-            conn = sqlite3.connect(
-                f"file:{self.sqlite_path}?mode=ro",
-                uri=True,
-                check_same_thread=False,
+            conn = open_readonly_sqlite(
+                self.sqlite_path,
+                not_found_label="SNOMED-CT SQLite database",
             )
-            conn.row_factory = sqlite3.Row
             self._local.conn = conn
         return conn
+
+    def warm_cache(self) -> None:
+        """Eagerly load metadata and sequentially warm hot SQLite pages."""
+        self._ensure_loaded()
+        warm_sqlite_tables(self._conn(), "concept_summary", "description_fts")
 
     def _ensure_loaded(self) -> None:
         if self._idx_to_code is not None:
@@ -102,17 +109,26 @@ class SnomedService:
                 "SELECT vec_idx, concept_id, top_hierarchy FROM concept_summary").fetchall()
             self._idx_to_code = {int(r[0]): str(r[1]) for r in rows}
             code_to_meta = {str(r[1]): (int(r[0]), str(r[2])) for r in rows}
-            child_counts = {
-                str(r[0]): int(r[1]) for r in conn.execute(
-                    """
-                    SELECT destinationId, COUNT(*)
-                    FROM relationship
-                    WHERE active = 1 AND typeId = ?
-                    GROUP BY destinationId
-                    """,
-                    (IS_A_TYPE_ID,),
-                ).fetchall()
-            }
+            has_precomputed_counts = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='is_a_child_counts'"
+            ).fetchone() is not None
+            if has_precomputed_counts:
+                child_counts = {
+                    str(r[0]): int(r[1]) for r in conn.execute(
+                        "SELECT concept_id, child_count FROM is_a_child_counts").fetchall()
+                }
+            else:
+                child_counts = {
+                    str(r[0]): int(r[1]) for r in conn.execute(
+                        """
+                        SELECT destinationId, COUNT(*)
+                        FROM relationship
+                        WHERE active = 1 AND typeId = ?
+                        GROUP BY destinationId
+                        """,
+                        (IS_A_TYPE_ID,),
+                    ).fetchall()
+                }
             priors: dict[int, float] = {}
             metadata_branches = {
                 "SNOMED CT Model Component",

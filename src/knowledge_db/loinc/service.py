@@ -23,7 +23,13 @@ from knowledge_db.config import (
     LOINC_VECTORS_PATH,
     MAX_TOP_K,
 )
-from knowledge_db.hybrid import VectorStore, run_fts_search, run_hybrid_retrieval
+from knowledge_db.hybrid import (
+    VectorStore,
+    open_readonly_sqlite,
+    run_fts_search,
+    run_hybrid_retrieval,
+    warm_sqlite_tables,
+)
 from knowledge_db.text_utils import normalize_whitespace, to_traditional_tw
 
 _LOINC_CODE_RE = re.compile(r"\d+-\d+")
@@ -54,16 +60,17 @@ class LoincService:
     def _conn(self) -> sqlite3.Connection:
         conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
         if conn is None:
-            if not self.sqlite_path.exists():
-                raise FileNotFoundError(f"LOINC SQLite database not found: {self.sqlite_path}")
-            conn = sqlite3.connect(
-                f"file:{self.sqlite_path}?mode=ro",
-                uri=True,
-                check_same_thread=False,
+            conn = open_readonly_sqlite(
+                self.sqlite_path,
+                not_found_label="LOINC SQLite database",
             )
-            conn.row_factory = sqlite3.Row
             self._local.conn = conn
         return conn
+
+    def warm_cache(self) -> None:
+        """Eagerly load metadata and sequentially warm hot SQLite pages."""
+        self._ensure_loaded()
+        warm_sqlite_tables(self._conn(), "loinc_summary", "loinc_fts")
 
     def _ensure_loaded(self) -> None:
         if self._idx_to_code is not None:

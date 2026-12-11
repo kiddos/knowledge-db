@@ -1406,3 +1406,30 @@ def test_configure_hf_ssl_verification() -> None:
     )
     assert "--ignore-ssl" in help_proc.stdout
     assert "--insecure" in help_proc.stdout
+
+
+def test_sqlite_slow_disk_io_optimizations(built_test_client: KnowledgeDBClient) -> None:
+    built_test_client.warmup(load_reranker=False)
+
+    for service in (
+            built_test_client.snomed,
+            built_test_client.loinc,
+            built_test_client.icd10cm,
+            built_test_client.icd10pcs,
+            built_test_client.rxnorm,
+    ):
+        conn = service._conn()
+        assert conn.execute("PRAGMA query_only").fetchone()[0] == 1
+        assert conn.execute("PRAGMA temp_store").fetchone()[0] == 2
+        assert conn.execute("PRAGMA page_size").fetchone()[0] == 8192
+        assert conn.execute("PRAGMA cache_size").fetchone()[0] <= -16384
+        assert conn.execute("PRAGMA mmap_size").fetchone()[0] > 0
+
+    snomed_conn = built_test_client.snomed._conn()
+    has_child_counts = snomed_conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='is_a_child_counts'").fetchone()
+    assert has_child_counts is not None
+    root_count = snomed_conn.execute(
+        "SELECT child_count FROM is_a_child_counts WHERE concept_id = '138875005'").fetchone()
+    assert root_count is not None
+    assert int(root_count[0]) >= 1

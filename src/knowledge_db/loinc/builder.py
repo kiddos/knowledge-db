@@ -14,7 +14,11 @@ from knowledge_db.config import (
     LOINC_DATA_DIR,
     LOINC_SQLITE_PATH,
 )
-from knowledge_db.hybrid import build_corpus_vectors
+from knowledge_db.hybrid import (
+    build_corpus_vectors,
+    finalize_sqlite_build,
+    prepare_sqlite_build_conn,
+)
 from knowledge_db.text_utils import to_traditional_tw, tokenize_for_fts_index
 
 IDENT_RE = re.compile(r"[^A-Za-z0-9_]")
@@ -485,11 +489,7 @@ def build_loinc_sqlite(
     if tmp_path.exists():
         tmp_path.unlink()
 
-    conn = sqlite3.connect(tmp_path)
-    conn.execute("PRAGMA journal_mode = OFF")
-    conn.execute("PRAGMA synchronous = OFF")
-    conn.execute("PRAGMA temp_store = MEMORY")
-    conn.execute("PRAGMA cache_size = -131072")
+    conn = prepare_sqlite_build_conn(tmp_path)
 
     try:
         for table_name, rel_path in LOINC_TABLES.items():
@@ -498,10 +498,7 @@ def build_loinc_sqlite(
                 count = _import_csv_table(conn, table_name, csv_path)
                 print(f"[LOINC] Imported {table_name:22s}: {count:>10,d} rows")
         total_terms = _build_loinc_summaries(conn, data_dir)
-        conn.commit()
-        conn.execute("ANALYZE")
-        conn.commit()
-        conn.execute("PRAGMA journal_mode = DELETE")
+        finalize_sqlite_build(conn, fts_tables=("loinc_fts",))
     finally:
         conn.close()
 

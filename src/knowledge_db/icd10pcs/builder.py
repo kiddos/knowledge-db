@@ -15,7 +15,11 @@ from knowledge_db.config import (
     ICD10PCS_DATA_DIR,
     ICD10PCS_SQLITE_PATH,
 )
-from knowledge_db.hybrid import build_corpus_vectors
+from knowledge_db.hybrid import (
+    build_corpus_vectors,
+    finalize_sqlite_build,
+    prepare_sqlite_build_conn,
+)
 from knowledge_db.text_utils import normalize_whitespace, tokenize_for_fts_index
 
 SECTION_NAMES: dict[str, str] = {
@@ -213,12 +217,8 @@ def build_icd10pcs_sqlite(
             "long_desc": long_desc,
         })
 
-    conn = sqlite3.connect(str(tmp_path))
+    conn = prepare_sqlite_build_conn(tmp_path)
     try:
-        conn.execute("PRAGMA journal_mode = OFF")
-        conn.execute("PRAGMA synchronous = OFF")
-        conn.execute("PRAGMA temp_store = MEMORY")
-
         conn.executescript("""
             CREATE TABLE metadata (
                 key TEXT PRIMARY KEY,
@@ -538,7 +538,7 @@ def build_icd10pcs_sqlite(
             );
             """)
 
-        conn.commit()
+        finalize_sqlite_build(conn, fts_tables=("icd10pcs_fts",))
     finally:
         conn.close()
 

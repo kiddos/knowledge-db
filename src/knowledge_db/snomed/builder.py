@@ -13,7 +13,11 @@ from knowledge_db.config import (
     SNOMED_DATA_DIR,
     SNOMED_SQLITE_PATH,
 )
-from knowledge_db.hybrid import build_corpus_vectors
+from knowledge_db.hybrid import (
+    build_corpus_vectors,
+    finalize_sqlite_build,
+    prepare_sqlite_build_conn,
+)
 from knowledge_db.text_utils import tokenize_for_fts_index
 
 ROOT_CONCEPT_ID = "138875005"
@@ -66,6 +70,7 @@ TABLE_INDEXES: dict[str, list[tuple[str, ...]]] = {
     "relationship": [
         ("sourceId", "active", "typeId"),
         ("destinationId", "active", "typeId"),
+        ("active", "typeId", "destinationId"),
         ("typeId",),
     ],
     "relationship_concrete_values": [("sourceId", "active")],
@@ -398,6 +403,23 @@ def _build_concept_summaries(conn: sqlite3.Connection, tables: dict[str, pathlib
         "CREATE INDEX IF NOT EXISTS idx_cs_top_hierarchy ON concept_summary(top_hierarchy)")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_cs_pref_lower ON concept_summary(LOWER(preferred_term))")
+    conn.execute("DROP TABLE IF EXISTS is_a_child_counts")
+    conn.execute("""
+        CREATE TABLE is_a_child_counts (
+            concept_id TEXT PRIMARY KEY,
+            child_count INTEGER NOT NULL
+        )
+        """)
+    conn.execute(
+        """
+        INSERT INTO is_a_child_counts (concept_id, child_count)
+        SELECT destinationId, COUNT(*)
+        FROM relationship
+        WHERE active = 1 AND typeId = ?
+        GROUP BY destinationId
+        """,
+        (IS_A_TYPE_ID,),
+    )
     elapsed = time.monotonic() - t0
     print(
         f"[SNOMED] Built concept_summary + description_fts for {len(sorted_cids):,} concepts in {elapsed:.1f}s"
@@ -416,21 +438,14 @@ def build_snomed_sqlite(
     if tmp_path.exists():
         tmp_path.unlink()
 
-    conn = sqlite3.connect(tmp_path)
-    conn.execute("PRAGMA journal_mode = OFF")
-    conn.execute("PRAGMA synchronous = OFF")
-    conn.execute("PRAGMA temp_store = MEMORY")
-    conn.execute("PRAGMA cache_size = -131072")
+    conn = prepare_sqlite_build_conn(tmp_path)
 
     try:
         for table_name, path in tables.items():
             count = _import_rf2_table(conn, table_name, path)
             print(f"[SNOMED] Imported {table_name:28s}: {count:>10,d} rows")
         total_active = _build_concept_summaries(conn, tables)
-        conn.commit()
-        conn.execute("ANALYZE")
-        conn.commit()
-        conn.execute("PRAGMA journal_mode = DELETE")
+        finalize_sqlite_build(conn, fts_tables=("description_fts",))
     finally:
         conn.close()
 

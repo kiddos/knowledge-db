@@ -53,12 +53,33 @@ DEFAULT_RERANK_MODEL_ID = "Qwen/Qwen3-Reranker-0.6B"
 RERANK_MODEL_ID = os.environ.get("KNOWLEDGE_DB_RERANK_MODEL", DEFAULT_RERANK_MODEL_ID)
 ONNX_RERANK_FILE = os.environ.get("KNOWLEDGE_DB_ONNX_RERANK_FILE", "")
 
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return int(raw)
+
+
 EMBED_DIM = 768
 DEFAULT_TOP_K = 10
 MAX_TOP_K = 100
 DEFAULT_RERANK = False
 DEFAULT_RERANK_CANDIDATES = 40
 RRF_K = 60
+
+# SQLite slow-disk IO tuning (runtime read-only + build-time layout)
+SQLITE_IMMUTABLE = _env_bool("KNOWLEDGE_DB_SQLITE_IMMUTABLE", True)
+SQLITE_MMAP_MB = max(0, _env_int("KNOWLEDGE_DB_SQLITE_MMAP_MB", 1024))
+SQLITE_CACHE_KB = max(0, _env_int("KNOWLEDGE_DB_SQLITE_CACHE_KB", 16384))
+SQLITE_BUILD_PAGE_SIZE = _env_int("KNOWLEDGE_DB_SQLITE_PAGE_SIZE", 8192)
 
 SNOMED_QUERY_INSTRUCTION = (
     "Given a clinical term, symptom, diagnosis, procedure, anatomy, or substance query "

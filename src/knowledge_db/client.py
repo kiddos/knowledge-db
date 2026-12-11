@@ -272,15 +272,15 @@ class KnowledgeDBClient:
     def warmup(self, load_reranker: bool = DEFAULT_RERANK) -> None:
         """Eagerly load SQLite indexes, USearch maps, and neural models into memory."""
         if self.snomed.sqlite_path.exists():
-            self.snomed._ensure_loaded()
+            self.snomed.warm_cache()
         if self.loinc.sqlite_path.exists():
-            self.loinc._ensure_loaded()
+            self.loinc.warm_cache()
         if self.icd10cm.sqlite_path.exists():
-            self.icd10cm._ensure_loaded()
+            self.icd10cm.warm_cache()
         if self.icd10pcs.sqlite_path.exists():
-            self.icd10pcs._ensure_loaded()
+            self.icd10pcs.warm_cache()
         if self.rxnorm.sqlite_path.exists():
-            self.rxnorm._ensure_loaded()
+            self.rxnorm.warm_cache()
         if hasattr(self.embedder, "load"):
             self.embedder.load()
         if load_reranker and hasattr(self.reranker, "load"):

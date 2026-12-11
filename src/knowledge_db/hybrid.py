@@ -16,6 +16,10 @@ from knowledge_db.config import (
     EMBED_DIM,
     EMBED_MODEL_ID,
     RRF_K,
+    SQLITE_BUILD_PAGE_SIZE,
+    SQLITE_CACHE_KB,
+    SQLITE_IMMUTABLE,
+    SQLITE_MMAP_MB,
     resolve_vector_paths,
     vector_meta_path,
 )
@@ -24,6 +28,72 @@ from knowledge_db.text_utils import (
     extract_query_fts_tokens,
     format_fts_match,
 )
+
+
+def open_readonly_sqlite(
+    sqlite_path: pathlib.Path,
+    *,
+    immutable: bool = SQLITE_IMMUTABLE,
+    mmap_mb: int = SQLITE_MMAP_MB,
+    cache_kb: int = SQLITE_CACHE_KB,
+    not_found_label: str = "SQLite database",
+) -> sqlite3.Connection:
+    """Open a static SQLite database in read-only mode tuned for slow disk IO."""
+    if not sqlite_path.exists():
+        raise FileNotFoundError(f"{not_found_label} not found: {sqlite_path}")
+    uri = f"{sqlite_path.resolve().as_uri()}?mode=ro"
+    if immutable:
+        uri += "&immutable=1"
+    conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA query_only = ON")
+    conn.execute("PRAGMA temp_store = MEMORY")
+    if cache_kb > 0:
+        conn.execute(f"PRAGMA cache_size = -{int(cache_kb)}")
+    if mmap_mb > 0:
+        conn.execute(f"PRAGMA mmap_size = {int(mmap_mb) * 1024 * 1024}")
+    conn.execute("PRAGMA threads = 4")
+    return conn
+
+
+def warm_sqlite_tables(
+    conn: sqlite3.Connection,
+    summary_table: str,
+    fts_table: str | None = None,
+) -> None:
+    """Sequentially warm hot summary and FTS5 index pages into the OS page cache."""
+    conn.execute(f'SELECT SUM(LENGTH(search_doc)) FROM "{summary_table}"').fetchone()
+    if fts_table is not None:
+        conn.execute(f'SELECT SUM(LENGTH(block)) FROM "{fts_table}_data"').fetchone()
+
+
+def prepare_sqlite_build_conn(
+    tmp_path: pathlib.Path,
+    page_size: int = SQLITE_BUILD_PAGE_SIZE,
+) -> sqlite3.Connection:
+    """Open a temporary SQLite database connection tuned for fast sequential building."""
+    conn = sqlite3.connect(str(tmp_path))
+    if page_size > 0:
+        conn.execute(f"PRAGMA page_size = {int(page_size)}")
+    conn.execute("PRAGMA journal_mode = OFF")
+    conn.execute("PRAGMA synchronous = OFF")
+    conn.execute("PRAGMA temp_store = MEMORY")
+    conn.execute("PRAGMA cache_size = -131072")
+    return conn
+
+
+def finalize_sqlite_build(
+        conn: sqlite3.Connection,
+        fts_tables: Sequence[str] = (),
+) -> None:
+    """Optimize FTS5 segments, gather query planner stats, and compact pages contiguously."""
+    conn.commit()
+    for fts_table in fts_tables:
+        conn.execute(f'INSERT INTO "{fts_table}"("{fts_table}") VALUES(\'optimize\')')
+    conn.execute("ANALYZE")
+    conn.commit()
+    conn.execute("VACUUM")
+    conn.execute("PRAGMA journal_mode = DELETE")
 
 
 @dataclass(slots=True)
@@ -276,7 +346,7 @@ def build_corpus_vectors(
     """Encode summary_table search_doc rows into model-specific float16 memmap + USearch HNSW."""
     from knowledge_db.embeddings import create_embedder
 
-    conn = sqlite3.connect(sqlite_path)
+    conn = open_readonly_sqlite(sqlite_path)
     try:
         rows = conn.execute(f"SELECT search_doc FROM {summary_table} ORDER BY vec_idx").fetchall()
     finally:

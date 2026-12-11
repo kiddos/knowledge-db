@@ -11,7 +11,11 @@ import time
 from typing import Any
 
 from knowledge_db.config import RXNORM_DATA_DIR, RXNORM_SQLITE_PATH
-from knowledge_db.hybrid import build_corpus_vectors
+from knowledge_db.hybrid import (
+    build_corpus_vectors,
+    finalize_sqlite_build,
+    prepare_sqlite_build_conn,
+)
 from knowledge_db.text_utils import normalize_whitespace, tokenize_for_fts_index
 
 SYNONYM_TTYS = frozenset({"SY", "TMSY", "PSN", "ET"})
@@ -325,12 +329,8 @@ def build_rxnorm_sqlite(
             vec_idx_map[rxcui] = next_vec_idx
             next_vec_idx += 1
 
-    conn = sqlite3.connect(str(tmp_path))
+    conn = prepare_sqlite_build_conn(tmp_path)
     try:
-        conn.execute("PRAGMA journal_mode = OFF")
-        conn.execute("PRAGMA synchronous = OFF")
-        conn.execute("PRAGMA temp_store = MEMORY")
-
         conn.executescript("""
             CREATE TABLE metadata (
                 key TEXT PRIMARY KEY,
@@ -699,7 +699,7 @@ def build_rxnorm_sqlite(
             CREATE INDEX idx_rxnorm_history_old ON rxnorm_history(old_rxcui);
             """)
 
-        conn.commit()
+        finalize_sqlite_build(conn, fts_tables=("rxnorm_fts",))
     finally:
         conn.close()
 

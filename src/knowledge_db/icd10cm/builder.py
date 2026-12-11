@@ -18,7 +18,11 @@ from knowledge_db.config import (
     ICD10CM_DATA_DIR,
     ICD10CM_SQLITE_PATH,
 )
-from knowledge_db.hybrid import build_corpus_vectors
+from knowledge_db.hybrid import (
+    build_corpus_vectors,
+    finalize_sqlite_build,
+    prepare_sqlite_build_conn,
+)
 from knowledge_db.text_utils import normalize_whitespace, tokenize_for_fts_index
 
 _EXCEL_EPOCH = datetime.date(1899, 12, 30)
@@ -257,13 +261,8 @@ def build_icd10cm_sqlite(
     if tmp_path.exists():
         tmp_path.unlink()
 
-    conn = sqlite3.connect(tmp_path)
+    conn = prepare_sqlite_build_conn(tmp_path)
     try:
-        conn.execute("PRAGMA journal_mode = OFF")
-        conn.execute("PRAGMA synchronous = OFF")
-        conn.execute("PRAGMA temp_store = MEMORY")
-        conn.execute("PRAGMA cache_size = -131072")
-
         # 1. Parse Tabular List XML
         tab_root = _read_xml_root(zf, sources["tabular"])
         release_version = _elem_text(tab_root.find("version")) or "2027"
@@ -970,7 +969,7 @@ def build_icd10cm_sqlite(
             CREATE INDEX idx_summary_filters ON icd10cm_summary(chapter_num, section_id, is_leaf, has_7th_char);
             """)
 
-        conn.commit()
+        finalize_sqlite_build(conn, fts_tables=("icd10cm_fts",))
     finally:
         conn.close()
         if zf is not None:
