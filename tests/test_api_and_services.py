@@ -1103,6 +1103,7 @@ def test_cpu_benchmark_runner(built_test_client: KnowledgeDBClient) -> None:
 def test_embedder_factory_and_configs() -> None:
     from knowledge_db.config import DEFAULT_RERANK, EMBED_MODEL_ID
     from knowledge_db.embeddings import (
+        EmbeddingGemma2Embedder,
         GteMultilingualEmbedder,
         MultilingualE5Embedder,
         PubMedBertEmbedder,
@@ -1135,6 +1136,14 @@ def test_embedder_factory_and_configs() -> None:
     assert pubmed_emb.backend == "torch"
     assert pubmed_emb.pooling == "mean"
     assert pubmed_emb.dim == 768
+
+    gemma_emb = create_embedder(model_id="google/embeddinggemma-2", device="cpu")
+    assert isinstance(gemma_emb, EmbeddingGemma2Embedder)
+    assert gemma_emb.backend == "onnx"
+    assert gemma_emb.pooling == "mean"
+    assert gemma_emb.dim == 768
+    assert gemma_emb.format_query("第二型糖尿病") == "task: search result | query: 第二型糖尿病"
+    assert gemma_emb.format_passage("Diabetes mellitus") == "title: none | text: Diabetes mellitus"
 
 
 def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> None:

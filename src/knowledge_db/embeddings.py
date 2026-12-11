@@ -189,6 +189,7 @@ class _DualBackendEncoder:
         self._model = None
         self._ort_session = None
         self._ort_input_names: set[str] = set()
+        self._ort_empty_float_inputs: dict[str, tuple[int, ...]] = {}
         self._ort_output_name: str = "last_hidden_state"
         self._lock = threading.Lock()
 
@@ -222,11 +223,13 @@ class _DualBackendEncoder:
                                 "*.model",
                                 "sentencepiece*",
                                 self.onnx_file,
+                                f"{self.onnx_file}_data",
                             ],
                             local_files_only=local_only,
                         ))
-                    if not (resolved / self.onnx_file).exists():
-                        raise OSError(f"Missing {self.onnx_file} in {resolved}")
+                    if (not (resolved / self.onnx_file).exists() or
+                            not (resolved / "tokenizer_config.json").exists()):
+                        raise OSError(f"Incomplete ONNX snapshot in {resolved}")
                     snap_dir = resolved
                     break
                 except OSError:
@@ -255,6 +258,12 @@ class _DualBackendEncoder:
             providers=["CPUExecutionProvider"],
         )
         self._ort_input_names = {i.name for i in self._ort_session.get_inputs()}
+        self._ort_empty_float_inputs = {}
+        for inp in self._ort_session.get_inputs():
+            if inp.name in {"image_features", "video_features", "audio_features"}:
+                feat_dim = inp.shape[1] if len(inp.shape) > 1 and isinstance(inp.shape[1],
+                                                                             int) else 512
+                self._ort_empty_float_inputs[inp.name] = (0, feat_dim)
         out_names = [o.name for o in self._ort_session.get_outputs()]
         self._ort_output_name = ("last_hidden_state"
                                  if "last_hidden_state" in out_names else out_names[0])
@@ -325,6 +334,9 @@ class _DualBackendEncoder:
                     }
                     if ("token_type_ids" in self._ort_input_names and "token_type_ids" not in feed):
                         feed["token_type_ids"] = np.zeros_like(feed["input_ids"], dtype=np.int64)
+                    for name, shape in self._ort_empty_float_inputs.items():
+                        if name not in feed:
+                            feed[name] = np.empty(shape, dtype=np.float32)
                     last_hidden = self._ort_session.run([self._ort_output_name], feed)[0]
                     vecs = _pool_and_normalize_numpy(
                         last_hidden,
@@ -622,11 +634,123 @@ class Qwen3Embedder:
         )[0]
 
 
+class EmbeddingGemma2Embedder(_DualBackendEncoder):
+    """google/embeddinggemma-2 text-only encoder (768-d, mean pooling, ONNX CPU / FP32 GPU)."""
+
+    dim: int = 768
+    pooling: str = "mean"
+    trust_remote_code: bool = False
+    use_fast_xlmr_for_onnx: bool = False
+    default_max_tokens_per_batch: int = 8192
+
+    QUERY_PREFIX = "task: search result | query: "
+    DOCUMENT_PREFIX = "title: none | text: "
+
+    def __init__(
+        self,
+        model_id: str = "google/embeddinggemma-2",
+        cache_dir: pathlib.Path = MODELS_DIR,
+        device: str | None = None,
+        backend: str = "auto",
+        onnx_model_id: str | None = None,
+        onnx_file: str = "onnx/model.onnx",
+        num_threads: int | None = None,
+        max_length: int = 512,
+    ) -> None:
+        eff_onnx_id = onnx_model_id or ("onnx-community/embeddinggemma-2-ONNX"
+                                        if model_id == "google/embeddinggemma-2" else model_id)
+        super().__init__(
+            model_id=model_id,
+            cache_dir=cache_dir,
+            device=device,
+            backend=backend,
+            onnx_model_id=eff_onnx_id,
+            onnx_file=onnx_file,
+            num_threads=num_threads,
+            max_length=max_length,
+        )
+        # EmbeddingGemma 2 activations overflow in float16; use float32 for PyTorch backend.
+        if self.backend == "torch":
+            self.dtype = torch.float32
+
+    def _load_torch(self) -> None:
+        from transformers import AutoConfig
+
+        for local_only in (True, False):
+            try:
+                cfg = AutoConfig.from_pretrained(
+                    self.model_id,
+                    cache_dir=str(self.cache_dir),
+                    local_files_only=local_only,
+                )
+                cfg.vision_config = None
+                cfg.audio_config = None
+                self._tokenizer = AutoTokenizer.from_pretrained(
+                    self.model_id,
+                    padding_side="right",
+                    cache_dir=str(self.cache_dir),
+                    local_files_only=local_only,
+                )
+                self._model = AutoModel.from_pretrained(
+                    self.model_id,
+                    config=cfg,
+                    dtype=self.dtype,
+                    cache_dir=str(self.cache_dir),
+                    local_files_only=local_only,
+                ).to(self.device)
+                break
+            except OSError:
+                if not local_only:
+                    raise
+        assert self._model is not None
+        self._model.eval()
+
+    @classmethod
+    def format_query(cls, query: str) -> str:
+        return query if query.startswith(cls.QUERY_PREFIX) else f"{cls.QUERY_PREFIX}{query}"
+
+    @classmethod
+    def format_passage(cls, passage: str) -> str:
+        return (passage
+                if passage.startswith(cls.DOCUMENT_PREFIX) else f"{cls.DOCUMENT_PREFIX}{passage}")
+
+    def encode_passages(
+        self,
+        texts: Sequence[str],
+        batch_size: int = 96,
+        max_length: int | None = None,
+        max_tokens_per_batch: int = 8192,
+        sort_by_length: bool = True,
+        return_dtype: np.dtype = np.float16,
+    ) -> np.ndarray:
+        """Encode passages/documents with EmbeddingGemma 2 document prefix."""
+        return self.encode(
+            texts,
+            batch_size=batch_size,
+            max_length=max_length,
+            max_tokens_per_batch=max_tokens_per_batch,
+            sort_by_length=sort_by_length,
+            return_dtype=return_dtype,
+            prefix=self.DOCUMENT_PREFIX,
+        )
+
+    def encode_query(self, query: str, instruction: str = "") -> np.ndarray:
+        del instruction
+        return self.encode(
+            [self.format_query(query)],
+            batch_size=1,
+            max_length=min(256, self.max_length),
+            sort_by_length=False,
+            return_dtype=np.float32,
+        )[0]
+
+
 DEFAULT_EMBEDDER_CLS = GteMultilingualEmbedder
 EMBEDDER_MATCHERS: tuple[tuple[tuple[str, ...], type[Any], bool], ...] = (
     (("qwen",), Qwen3Embedder, False),
     (("e5",), MultilingualE5Embedder, True),
     (("pubmedbert", "biolord"), PubMedBertEmbedder, True),
+    (("embeddinggemma",), EmbeddingGemma2Embedder, True),
 )
 
 
@@ -635,7 +759,8 @@ def create_embedder(
     cache_dir: pathlib.Path = MODELS_DIR,
     device: str | None = None,
     num_threads: int | None = None,
-) -> GteMultilingualEmbedder | MultilingualE5Embedder | PubMedBertEmbedder | Qwen3Embedder:
+) -> (GteMultilingualEmbedder | MultilingualE5Embedder | PubMedBertEmbedder |
+      EmbeddingGemma2Embedder | Qwen3Embedder):
     """Instantiate the configured embedding model."""
     low = model_id.lower()
     for keywords, embedder_cls, supports_num_threads in EMBEDDER_MATCHERS:
@@ -877,8 +1002,9 @@ class CrossEncoderReranker:
                             ],
                             local_files_only=local_only,
                         ))
-                    if not (resolved / self.onnx_file).exists():
-                        raise OSError(f"Missing {self.onnx_file} in {resolved}")
+                    if (not (resolved / self.onnx_file).exists() or
+                            not (resolved / "tokenizer_config.json").exists()):
+                        raise OSError(f"Incomplete ONNX snapshot in {resolved}")
                     snap_dir = resolved
                     break
                 except OSError:
