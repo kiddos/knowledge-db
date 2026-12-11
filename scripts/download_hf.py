@@ -9,7 +9,6 @@ import json
 import os
 import pathlib
 import sqlite3
-import sys
 from typing import Any
 
 from dotenv import load_dotenv
@@ -17,10 +16,6 @@ from huggingface_hub import HfApi, hf_hub_download
 from huggingface_hub.hf_api import RepoFile
 import numpy as np
 from usearch.index import Index
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-if str(ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(ROOT / "src"))
 
 from knowledge_db.config import (
     EMBED_MODEL_ID,
@@ -32,6 +27,8 @@ from knowledge_db.config import (
     embed_model_slug,
     resolve_vector_paths,
 )
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 _SQLITE_MAGIC = b"SQLite format 3\x00"
 _NUMPY_MAGIC = b"\x93NUMPY"

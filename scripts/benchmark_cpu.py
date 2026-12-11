@@ -9,7 +9,6 @@ import os
 import pathlib
 import platform
 import resource
-import sys
 import time
 from typing import Any, Sequence
 
@@ -19,13 +18,11 @@ os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 import numpy as np
 import torch
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-if str(ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(ROOT / "src"))
-
 from knowledge_db.client import KnowledgeDBClient
 from knowledge_db.config import DEFAULT_RERANK_CANDIDATES, DEFAULT_TOP_K, RERANK_MODEL_ID
 from knowledge_db.embeddings import create_embedder, create_reranker
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 class _TimedEmbedder:

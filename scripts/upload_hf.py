@@ -6,14 +6,9 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
-import sys
 
 from dotenv import load_dotenv
 from huggingface_hub import CommitOperationAdd, HfApi
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-if str(ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(ROOT / "src"))
 
 from knowledge_db.config import (
     EMBED_MODEL_ID,
@@ -26,6 +21,8 @@ from knowledge_db.config import (
     resolve_vector_paths,
     vector_meta_path,
 )
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 _SQLITE_PATHS: dict[str, pathlib.Path] = {
     "snomed": SNOMED_SQLITE_PATH,

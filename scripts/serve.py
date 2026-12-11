@@ -5,14 +5,8 @@ from __future__ import annotations
 
 import argparse
 import os
-import pathlib
-import sys
 
 import uvicorn
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-if str(ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(ROOT / "src"))
 
 from knowledge_db.api import create_app
 from knowledge_db.embeddings import configure_hf_ssl_verification

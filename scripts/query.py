@@ -5,12 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import pathlib
-import sys
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-if str(ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(ROOT / "src"))
 
 from knowledge_db.client import KnowledgeDBClient
 from knowledge_db.config import DEFAULT_RERANK

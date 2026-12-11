@@ -4,12 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import pathlib
-import sys
-
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-if str(ROOT / "src") not in sys.path:
-    sys.path.insert(0, str(ROOT / "src"))
 
 from knowledge_db.config import EMBED_MODEL_ID
 from knowledge_db.embeddings import create_embedder
