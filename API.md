@@ -44,6 +44,13 @@ Interactive OpenAPI / Swagger UI is available at `http://127.0.0.1:8000/docs`.
   - [`GET /api/v1/rxnorm/ndc/{ndc}`](#get-apiv1rxnormndcndc)
   - [`GET /api/v1/rxnorm/maps/snomed/{sctid}`](#get-apiv1rxnormmapssnomedsctid)
   - [`GET /api/v1/rxnorm/maps/atc/{atc_code}`](#get-apiv1rxnormmapsatcatc_code)
+- [UCUM](#ucum)
+  - [`POST /api/v1/ucum/query`](#post-apiv1ucumquery)
+  - [`GET /api/v1/ucum/codes/{code}`](#get-apiv1ucumcodescode)
+  - [`GET /api/v1/ucum/validate`](#get-apiv1ucumvalidate)
+  - [`GET /api/v1/ucum/convert`](#get-apiv1ucumconvert)
+  - [`GET /api/v1/ucum/prefixes`](#get-apiv1ucumprefixes)
+  - [`GET /api/v1/ucum/classes`](#get-apiv1ucumclasses)
 - [Error Responses](#error-responses)
 
 ---
@@ -66,6 +73,7 @@ Returns service health, active embedding/reranker models, database readiness fla
   "icd10cm_ready": true,
   "icd10pcs_ready": true,
   "rxnorm_ready": true,
+  "ucum_ready": true,
   "available_models": {
     "default_embed_model": "Alibaba-NLP/gte-multilingual-base",
     "snomed": [
@@ -1990,6 +1998,77 @@ Reverse-looks up RxNorm concepts linked to an exact ATC code or ATC prefix (e.g.
   ]
 }
 ```
+
+---
+
+## UCUM
+
+### `POST /api/v1/ucum/query`
+
+Bilingual (English + Traditional Chinese `zh-TW`) hybrid search across **UCUM 2.3** prefixes (`24`), base/derived units (`320`), and common clinical/laboratory unit expressions (`848`). Alias: `POST /ucum/query`.
+
+**Request Body**
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `text` | `string` | *(required)* | English or Traditional Chinese query text, or exact UCUM code (e.g. `"mg/dL"`, `"體積"`) |
+| `k` | `integer` | `10` | Number of results (`1`–`100`) |
+| `entry_type` | `string \| null` | `null` | Filter by `'prefix'`, `'base-unit'`, `'unit'`, or `'common-unit'` |
+| `class_name` | `string \| null` | `null` | Filter by UCUM class (e.g. `'si'`, `'chemical'`, `'clinical'`, `'common-units'`) |
+| `property_name` | `string \| null` | `null` | Filter by UCUM property (e.g. `'length'`, `'mass'`, `'volume'`, `'pressure'`) |
+| `is_metric` | `boolean \| null` | `null` | Filter to metric (prefixable) units (`true`) or non-metric (`false`) |
+| `is_arbitrary` | `boolean \| null` | `null` | Filter to arbitrary units (`true`) |
+| `is_special` | `boolean \| null` | `null` | Filter to special scale units (`true`) |
+| `is_common` | `boolean \| null` | `null` | Filter to common clinical/lab expressions (`true`) |
+| `rerank` | `boolean` | `false` | Enable optional second-stage cross-encoder reranking |
+| `rerank_candidates` | `integer` | `40` | Candidate pool size for reranker (`1`–`120`) |
+| `embed_model` | `string \| null` | `null` | Optional embedding model ID selecting a built USearch DB |
+
+---
+
+### `GET /api/v1/ucum/codes/{code}`
+
+Look up a UCUM unit, prefix, or common-unit expression by code (supports `/` in compound codes such as `mg/dL` or `nmol/mmol{creat}`).
+
+**Query Parameters**
+
+- `case_sensitive` (`boolean`, default `true`): Match case-sensitive `Code` first; falls back to case-insensitive `CODE` when `false` or when no exact case-sensitive match exists (e.g., `L` returns both `l` and `L`; `[IU]` returns both `[iU]` and `[IU]`).
+
+---
+
+### `GET /api/v1/ucum/validate`
+
+Validate and perform 7D SI base dimensional analysis (`L, T, M, A, C, Q, F`) on any compound UCUM expression (e.g. `mg/dL`, `10*3/uL`, `nmol/mmol{creat}`).
+
+**Query Parameters**
+
+- `expr` (`string`, required): UCUM expression to parse and validate.
+- `case_sensitive` (`boolean`, default `true`): Use case-sensitive UCUM token resolution.
+
+---
+
+### `GET /api/v1/ucum/convert`
+
+Convert a numeric value between two commensurable UCUM unit expressions (including linear units and special temperature scales `Cel`, `[degF]`, `[degRe]`, `K`). Returns `422 Unprocessable Entity` for incompatible dimensions or arbitrary units.
+
+**Query Parameters**
+
+- `value` (`float`, required): Numeric value to convert.
+- `from_expr` (`string`, required): Source UCUM unit expression.
+- `to_expr` (`string`, required): Target UCUM unit expression.
+- `case_sensitive` (`boolean`, default `true`): Use case-sensitive UCUM token resolution.
+
+---
+
+### `GET /api/v1/ucum/prefixes`
+
+List all `24` UCUM SI decimal and IEC binary prefixes.
+
+---
+
+### `GET /api/v1/ucum/classes`
+
+List UCUM unit class counts (`20` classes) and property counts (`102` properties).
 
 ---
 

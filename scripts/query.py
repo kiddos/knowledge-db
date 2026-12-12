@@ -16,7 +16,7 @@ def main() -> None:
         "Query SNOMED-CT, LOINC, ICD-10-CM, ICD-10-PCS, or RxNorm top-k codes from the built knowledge DB."
     )
     parser.add_argument("target",
-                        choices=("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm"),
+                        choices=("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum"),
                         help="Terminology to query")
     parser.add_argument("text", help="English or Traditional Chinese query text")
     parser.add_argument("-k", type=int, default=10, help="Number of results to return")
@@ -66,6 +66,11 @@ def main() -> None:
                         action="store_true",
                         default=None,
                         help="RxNorm filter to concepts with linked NDCs")
+    parser.add_argument("--entry-type",
+                        default=None,
+                        help="UCUM entry type ('prefix', 'base-unit', 'unit', 'common-unit')")
+    parser.add_argument("--ucum-class", default=None, help="UCUM class filter (e.g. 'si')")
+    parser.add_argument("--property", default=None, help="UCUM property filter (e.g. 'length')")
     parser.add_argument("--embed-model", default=None, help="Embedding model ID / vector DB")
     parser.add_argument("--rerank-model", default=None, help="Reranker model ID to use")
     args = parser.parse_args()
@@ -109,7 +114,7 @@ def main() -> None:
             billable_only=args.billable_only,
             rerank=args.rerank,
         )
-    else:
+    elif args.target == "rxnorm":
         results = client.query_rxnorm(
             text=args.text,
             k=args.k,
@@ -117,6 +122,15 @@ def main() -> None:
             prescribable_only=args.prescribable_only,
             is_brand=args.is_brand,
             has_ndc=args.has_ndc,
+            rerank=args.rerank,
+        )
+    else:
+        results = client.query_ucum(
+            text=args.text,
+            k=args.k,
+            entry_type=args.entry_type,
+            class_name=args.ucum_class,
+            property_name=args.property,
             rerank=args.rerank,
         )
     print(json.dumps(results, indent=2, ensure_ascii=False))

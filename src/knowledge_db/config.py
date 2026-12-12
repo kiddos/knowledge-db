@@ -42,6 +42,12 @@ RXNORM_SQLITE_PATH = RXNORM_DB_DIR / "rxnorm_20261207.sqlite"
 RXNORM_USEARCH_PATH = RXNORM_DB_DIR / "rxnorm_20261207.usearch"
 RXNORM_VECTORS_PATH = RXNORM_DB_DIR / "rxnorm_20261207.vectors.f16.npy"
 
+UCUM_DATA_DIR = ROOT_DIR / "UCUM" / "data"
+UCUM_DB_DIR = ROOT_DIR / "UCUM" / "db"
+UCUM_SQLITE_PATH = UCUM_DB_DIR / "ucum_2.3.sqlite"
+UCUM_USEARCH_PATH = UCUM_DB_DIR / "ucum_2.3.usearch"
+UCUM_VECTORS_PATH = UCUM_DB_DIR / "ucum_2.3.vectors.f16.npy"
+
 MODELS_DIR = pathlib.Path(os.environ.get("KNOWLEDGE_DB_MODELS_DIR", str(ROOT_DIR / "models")))
 
 DEFAULT_EMBED_MODEL_ID = "Alibaba-NLP/gte-multilingual-base"
@@ -115,6 +121,13 @@ RXNORM_QUERY_INSTRUCTION = (
 RXNORM_RERANK_INSTRUCTION = (
     "Determine whether the RxNorm drug, ingredient, brand name, or dose form concept "
     "accurately matches the medication query (supporting English and Traditional Chinese).")
+UCUM_QUERY_INSTRUCTION = (
+    "Given a unit of measure, prefix, physical property, or clinical laboratory unit expression "
+    "query (in English or Traditional Chinese), retrieve the matching UCUM unit or expression.")
+UCUM_RERANK_INSTRUCTION = (
+    "Determine whether the UCUM unit, prefix, or clinical unit expression accurately represents "
+    "the unit of measure or physical property requested in the query "
+    "(supporting English and Traditional Chinese).")
 
 _TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
     "snomed": ("snomed_20261201", SNOMED_DB_DIR),
@@ -122,6 +135,7 @@ _TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
     "icd10cm": ("icd10cm_2027", ICD10CM_DB_DIR),
     "icd10pcs": ("icd10pcs_2027", ICD10PCS_DB_DIR),
     "rxnorm": ("rxnorm_20261207", RXNORM_DB_DIR),
+    "ucum": ("ucum_2.3", UCUM_DB_DIR),
 }
 
 

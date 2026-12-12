@@ -17,6 +17,7 @@ from knowledge_db.config import (
     RERANK_MODEL_ID,
     RXNORM_SQLITE_PATH,
     SNOMED_SQLITE_PATH,
+    UCUM_SQLITE_PATH,
     discover_vector_dbs,
     resolve_vector_paths,
 )
@@ -26,10 +27,11 @@ from knowledge_db.icd10pcs.service import Icd10pcsService
 from knowledge_db.loinc.service import LoincService
 from knowledge_db.rxnorm.service import RxnormService
 from knowledge_db.snomed.service import SnomedService
+from knowledge_db.ucum.service import UcumService
 
 
 class KnowledgeDBClient:
-    """Unified high-level Python client for SNOMED-CT, LOINC, ICD-10-CM, ICD-10-PCS & RxNorm DBs."""
+    """Unified high-level Python client for SNOMED-CT, LOINC, ICD-10-CM, ICD-10-PCS, RxNorm & UCUM DBs."""
 
     def __init__(
         self,
@@ -53,6 +55,9 @@ class KnowledgeDBClient:
         rxnorm_sqlite_path: pathlib.Path = RXNORM_SQLITE_PATH,
         rxnorm_usearch_path: pathlib.Path | None = None,
         rxnorm_vectors_path: pathlib.Path | None = None,
+        ucum_sqlite_path: pathlib.Path = UCUM_SQLITE_PATH,
+        ucum_usearch_path: pathlib.Path | None = None,
+        ucum_vectors_path: pathlib.Path | None = None,
     ) -> None:
         self.embed_model_id = str(embed_model or getattr(embedder, "model_id", None) or
                                   EMBED_MODEL_ID)
@@ -92,6 +97,12 @@ class KnowledgeDBClient:
             "rxnorm",
             model_id=self.embed_model_id,
             db_dir=rxnorm_sqlite_path.parent,
+            for_build=False,
+        )
+        def_ucum_usearch, def_ucum_vectors = resolve_vector_paths(
+            "ucum",
+            model_id=self.embed_model_id,
+            db_dir=ucum_sqlite_path.parent,
             for_build=False,
         )
 
@@ -142,12 +153,20 @@ class KnowledgeDBClient:
             embedder=self.embedder,
             reranker=self.reranker,
         )
+        self.ucum = UcumService(
+            sqlite_path=ucum_sqlite_path,
+            usearch_path=ucum_usearch_path if ucum_usearch_path is not None else def_ucum_usearch,
+            vectors_path=ucum_vectors_path if ucum_vectors_path is not None else def_ucum_vectors,
+            embedder=self.embedder,
+            reranker=self.reranker,
+        )
         self._lock = threading.Lock()
         self._model_bundles: dict[str, tuple[object, SnomedService, LoincService, Icd10cmService,
-                                             Icd10pcsService, RxnormService]] = {
+                                             Icd10pcsService, RxnormService, UcumService]] = {
                                                  self.embed_model_id:
                                                      (self.embedder, self.snomed, self.loinc,
-                                                      self.icd10cm, self.icd10pcs, self.rxnorm),
+                                                      self.icd10cm, self.icd10pcs, self.rxnorm,
+                                                      self.ucum),
                                              }
 
     def _get_service_for_model(
@@ -155,7 +174,7 @@ class KnowledgeDBClient:
         terminology: str,
         embed_model: str | None = None,
     ) -> tuple[str, SnomedService | LoincService | Icd10cmService | Icd10pcsService |
-               RxnormService]:
+               RxnormService | UcumService]:
         target_model = embed_model or self.embed_model_id
         service_map = {
             "snomed": self.snomed,
@@ -163,6 +182,7 @@ class KnowledgeDBClient:
             "icd10cm": self.icd10cm,
             "icd10pcs": self.icd10pcs,
             "rxnorm": self.rxnorm,
+            "ucum": self.ucum,
         }
         if target_model == self.embed_model_id:
             return target_model, service_map[terminology]
@@ -214,6 +234,12 @@ class KnowledgeDBClient:
                     db_dir=self.rxnorm.sqlite_path.parent,
                     for_build=False,
                 )
+                u_usearch, u_vectors = resolve_vector_paths(
+                    "ucum",
+                    model_id=target_model,
+                    db_dir=self.ucum.sqlite_path.parent,
+                    for_build=False,
+                )
                 snomed_svc = SnomedService(
                     sqlite_path=self.snomed.sqlite_path,
                     usearch_path=s_usearch,
@@ -251,11 +277,25 @@ class KnowledgeDBClient:
                     embedder=model_embedder,
                     reranker=self.reranker,
                 )
+                ucum_svc = UcumService(
+                    sqlite_path=self.ucum.sqlite_path,
+                    usearch_path=u_usearch,
+                    vectors_path=u_vectors,
+                    embedder=model_embedder,
+                    reranker=self.reranker,
+                )
                 bundle = (model_embedder, snomed_svc, loinc_svc, icd10cm_svc, icd10pcs_svc,
-                          rxnorm_svc)
+                          rxnorm_svc, ucum_svc)
                 self._model_bundles[target_model] = bundle
 
-        idx_map = {"snomed": 1, "loinc": 2, "icd10cm": 3, "icd10pcs": 4, "rxnorm": 5}
+        idx_map = {
+            "snomed": 1,
+            "loinc": 2,
+            "icd10cm": 3,
+            "icd10pcs": 4,
+            "rxnorm": 5,
+            "ucum": 6,
+        }
         return target_model, bundle[idx_map[terminology]]
 
     def available_models(self) -> dict[str, Any]:
@@ -267,6 +307,7 @@ class KnowledgeDBClient:
             "icd10cm": discover_vector_dbs("icd10cm", db_dir=self.icd10cm.sqlite_path.parent),
             "icd10pcs": discover_vector_dbs("icd10pcs", db_dir=self.icd10pcs.sqlite_path.parent),
             "rxnorm": discover_vector_dbs("rxnorm", db_dir=self.rxnorm.sqlite_path.parent),
+            "ucum": discover_vector_dbs("ucum", db_dir=self.ucum.sqlite_path.parent),
         }
 
     def warmup(self, load_reranker: bool = DEFAULT_RERANK) -> None:
@@ -281,6 +322,8 @@ class KnowledgeDBClient:
             self.icd10pcs.warm_cache()
         if self.rxnorm.sqlite_path.exists():
             self.rxnorm.warm_cache()
+        if self.ucum.sqlite_path.exists():
+            self.ucum.warm_cache()
         if hasattr(self.embedder, "load"):
             self.embedder.load()
         if load_reranker and hasattr(self.reranker, "load"):
@@ -414,6 +457,36 @@ class KnowledgeDBClient:
             prescribable_only=prescribable_only,
             is_brand=is_brand,
             has_ndc=has_ndc,
+            rerank=rerank,
+            rerank_candidates=rerank_candidates,
+        )
+
+    def query_ucum(
+        self,
+        text: str,
+        k: int = DEFAULT_TOP_K,
+        entry_type: str | None = None,
+        class_name: str | None = None,
+        property_name: str | None = None,
+        is_metric: bool | None = None,
+        is_arbitrary: bool | None = None,
+        is_special: bool | None = None,
+        is_common: bool | None = None,
+        rerank: bool = DEFAULT_RERANK,
+        rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
+        embed_model: str | None = None,
+    ) -> list[dict[str, Any]]:
+        _, service = self._get_service_for_model("ucum", embed_model)
+        return service.query(  # type: ignore[union-attr]
+            text=text,
+            k=k,
+            entry_type=entry_type,
+            class_name=class_name,
+            property_name=property_name,
+            is_metric=is_metric,
+            is_arbitrary=is_arbitrary,
+            is_special=is_special,
+            is_common=is_common,
             rerank=rerank,
             rerank_candidates=rerank_candidates,
         )

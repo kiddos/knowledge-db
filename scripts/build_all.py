@@ -12,6 +12,7 @@ from knowledge_db.icd10pcs.builder import build_icd10pcs_sqlite, build_icd10pcs_
 from knowledge_db.loinc.builder import build_loinc_sqlite, build_loinc_vectors
 from knowledge_db.rxnorm.builder import build_rxnorm_sqlite, build_rxnorm_vectors
 from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vectors
+from knowledge_db.ucum.builder import build_ucum_sqlite, build_ucum_vectors
 
 
 def main() -> None:
@@ -19,7 +20,7 @@ def main() -> None:
         description="Build SNOMED-CT, LOINC, and ICD-10-CM knowledge databases.")
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum"),
         default="all",
         help="Which knowledge database(s) to build",
     )
@@ -46,8 +47,8 @@ def main() -> None:
     if args.sqlite_only and args.vectors_only:
         parser.error("--sqlite-only and --vectors-only cannot be used together")
 
-    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm") if args.target == "all" else
-               (args.target,))
+    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm",
+                "ucum") if args.target == "all" else (args.target,))
 
     if not args.vectors_only:
         if "loinc" in targets:
@@ -60,6 +61,8 @@ def main() -> None:
             build_icd10pcs_sqlite()
         if "rxnorm" in targets:
             build_rxnorm_sqlite()
+        if "ucum" in targets:
+            build_ucum_sqlite()
 
     if not args.sqlite_only:
         embedder = create_embedder(
@@ -92,6 +95,12 @@ def main() -> None:
             )
         if "rxnorm" in targets:
             build_rxnorm_vectors(
+                embedder=embedder,
+                batch_size=args.batch_size,
+                chunk_size=args.chunk_size,
+            )
+        if "ucum" in targets:
+            build_ucum_vectors(
                 embedder=embedder,
                 batch_size=args.batch_size,
                 chunk_size=args.chunk_size,

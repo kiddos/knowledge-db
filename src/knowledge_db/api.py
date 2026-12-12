@@ -187,6 +187,41 @@ class RxnormQueryRequest(BaseModel):
     )
 
 
+class UcumQueryRequest(BaseModel):
+    text: str = Field(..., min_length=1, description="English or Traditional Chinese query text")
+    k: int = Field(DEFAULT_TOP_K, ge=1, le=MAX_TOP_K, description="Number of top codes to return")
+    entry_type: str | None = Field(
+        None,
+        description="Optional UCUM entry type: 'prefix', 'base-unit', 'unit', or 'common-unit'",
+    )
+    class_name: str | None = Field(
+        None,
+        description="Optional UCUM class filter, e.g. 'si', 'chemical', 'clinical', 'common-units'",
+    )
+    property_name: str | None = Field(
+        None,
+        description="Optional UCUM property filter, e.g. 'length', 'mass', 'volume', 'pressure'",
+    )
+    is_metric: bool | None = Field(None,
+                                   description="Filter to metric (prefixable) units when True")
+    is_arbitrary: bool | None = Field(None, description="Filter to arbitrary units when True")
+    is_special: bool | None = Field(None, description="Filter to special scale units when True")
+    is_common: bool | None = Field(
+        None, description="Filter to common clinical/lab expressions when True")
+    rerank: bool = Field(
+        DEFAULT_RERANK,
+        description="Whether to apply optional second-stage cross-encoder reranking",
+    )
+    rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
+                                   ge=1,
+                                   le=120,
+                                   description="Candidate pool size for reranker")
+    embed_model: str | None = Field(
+        None,
+        description="Optional embedding model ID selecting a specific built USearch DB",
+    )
+
+
 class QueryResponse(BaseModel):
     terminology: str
     query: str
@@ -225,8 +260,9 @@ def create_app(
         yield
 
     application = FastAPI(
-        title="SNOMED-CT, LOINC, ICD-10-CM, ICD-10-PCS & RxNorm Bilingual Knowledge Database API",
-        version="0.4.0",
+        title=
+        "SNOMED-CT, LOINC, ICD-10-CM, ICD-10-PCS, RxNorm & UCUM Bilingual Knowledge Database API",
+        version="0.5.0",
         description=(
             "Bilingual (English + Traditional Chinese) hybrid vector + FTS5 + graph/hierarchy "
             "retrieval API for SNOMED CT (2026-12-01), LOINC (2.83), ICD-10-CM (FY 2027), "
@@ -262,6 +298,8 @@ def create_app(
                 db.icd10pcs.sqlite_path.exists() and db.icd10pcs.vectors.index_path.exists(),
             "rxnorm_ready":
                 db.rxnorm.sqlite_path.exists() and db.rxnorm.vectors.index_path.exists(),
+            "ucum_ready":
+                db.ucum.sqlite_path.exists() and db.ucum.vectors.index_path.exists(),
             "available_models":
                 db.available_models(),
         }
@@ -278,6 +316,7 @@ def create_app(
             "icd10cm": db.icd10cm.stats() if db.icd10cm.sqlite_path.exists() else None,
             "icd10pcs": db.icd10pcs.stats() if db.icd10pcs.sqlite_path.exists() else None,
             "rxnorm": db.rxnorm.stats() if db.rxnorm.sqlite_path.exists() else None,
+            "ucum": db.ucum.stats() if db.ucum.sqlite_path.exists() else None,
         }
 
     @application.post("/api/v1/snomed/query", response_model=QueryResponse)
@@ -453,6 +492,43 @@ def create_app(
 
     application.add_api_route("/rxnorm/query",
                               query_rxnorm,
+                              methods=["POST"],
+                              response_model=QueryResponse)
+
+    @application.post("/api/v1/ucum/query", response_model=QueryResponse)
+    def query_ucum(
+        req: UcumQueryRequest, db: KnowledgeDBClient = Depends(get_client)) -> QueryResponse:
+        if not req.text.strip():
+            raise HTTPException(status_code=422, detail="text must not be blank")
+        try:
+            results = db.query_ucum(
+                text=req.text,
+                k=req.k,
+                entry_type=req.entry_type,
+                class_name=req.class_name,
+                property_name=req.property_name,
+                is_metric=req.is_metric,
+                is_arbitrary=req.is_arbitrary,
+                is_special=req.is_special,
+                is_common=req.is_common,
+                rerank=req.rerank,
+                rerank_candidates=req.rerank_candidates,
+                embed_model=req.embed_model,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return QueryResponse(
+            terminology="UCUM",
+            query=req.text,
+            k=req.k,
+            reranked=req.rerank,
+            embed_model=req.embed_model or db.embed_model_id,
+            count=len(results),
+            results=results,
+        )
+
+    application.add_api_route("/ucum/query",
+                              query_ucum,
                               methods=["POST"],
                               response_model=QueryResponse)
 
@@ -661,6 +737,52 @@ def create_app(
     ) -> dict[str, Any]:
         matches = db.rxnorm.lookup_by_atc(atc_code, limit=limit)
         return {"atc_code": atc_code, "count": len(matches), "results": matches}
+
+    @application.get("/api/v1/ucum/validate")
+    def validate_ucum_expr(
+            expr: str = Query(..., min_length=1, description="UCUM expression to validate"),
+            case_sensitive: bool = Query(True, description="Use case-sensitive UCUM parsing"),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        return db.ucum.validate(expr, case_sensitive=case_sensitive)
+
+    @application.get("/api/v1/ucum/convert")
+    def convert_ucum_value(
+            value: float = Query(..., description="Numeric value to convert"),
+            from_expr: str = Query(..., min_length=1, description="Source UCUM unit expression"),
+            to_expr: str = Query(..., min_length=1, description="Target UCUM unit expression"),
+            case_sensitive: bool = Query(True, description="Use case-sensitive UCUM parsing"),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        try:
+            return db.ucum.convert(
+                value=value,
+                from_expr=from_expr,
+                to_expr=to_expr,
+                case_sensitive=case_sensitive,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/api/v1/ucum/prefixes")
+    def list_ucum_prefixes(db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
+        prefixes = db.ucum.list_prefixes()
+        return {"count": len(prefixes), "prefixes": prefixes}
+
+    @application.get("/api/v1/ucum/classes")
+    def list_ucum_classes(db: KnowledgeDBClient = Depends(get_client)) -> dict[str, Any]:
+        return db.ucum.list_classes()
+
+    @application.get("/api/v1/ucum/codes/{code:path}")
+    def get_ucum_code(
+            code: str,
+            case_sensitive: bool = Query(True, description="Match case-sensitive Code first"),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        code_info = db.ucum.get_code(code, case_sensitive=case_sensitive)
+        if code_info is None:
+            raise HTTPException(status_code=404, detail=f"UCUM code {code!r} not found")
+        return code_info
 
     return application
 

@@ -701,6 +701,7 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
         rxnorm_sqlite_path=rxnorm_sqlite,
         rxnorm_usearch_path=rxnorm_usearch,
         rxnorm_vectors_path=rxnorm_vecs,
+        ucum_sqlite_path=root / "missing_ucum.sqlite",
         embedder=embedder,
         reranker=reranker,
     )
@@ -1256,6 +1257,7 @@ def test_multi_model_usearch_dbs_and_api_selection(tmp_path: pathlib.Path) -> No
         icd10cm_sqlite_path=icd10cm_sqlite,
         icd10pcs_sqlite_path=icd10pcs_sqlite,
         rxnorm_sqlite_path=rxnorm_sqlite,
+        ucum_sqlite_path=tmp_path / "missing_ucum.sqlite",
         embed_model="org/model-a",
         embedder=emb_a,
         reranker=DeterministicFakeReranker(),
