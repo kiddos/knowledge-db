@@ -13,42 +13,64 @@ from knowledge_db.loinc.builder import build_loinc_sqlite, build_loinc_vectors
 from knowledge_db.rxnorm.builder import build_rxnorm_sqlite, build_rxnorm_vectors
 from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vectors
 from knowledge_db.ucum.builder import build_ucum_sqlite, build_ucum_vectors
+from knowledge_db.icd11.builder import build_icd11_sqlite, build_icd11_vectors
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Build SNOMED-CT, LOINC, and ICD-10-CM knowledge databases.")
+        description="Build SNOMED-CT, LOINC, and ICD-10-CM knowledge databases."
+    )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm",
+                 "ucum", "icd11"),
         default="all",
         help="Which knowledge database(s) to build",
     )
     parser.add_argument(
         "--sqlite-only",
         action="store_true",
-        help="Only build the SQLite + FTS5 relational/graph databases (skip vector embedding)",
+        help=
+        "Only build the SQLite + FTS5 relational/graph databases (skip vector embedding)",
     )
     parser.add_argument(
         "--vectors-only",
         action="store_true",
-        help="Only build vector embeddings + USearch indexes from existing SQLite summary tables",
+        help=
+        "Only build vector embeddings + USearch indexes from existing SQLite summary tables",
     )
-    parser.add_argument("--batch-size", type=int, default=64, help="GPU embedding batch size")
-    parser.add_argument("--chunk-size", type=int, default=4096, help="Checkpoint chunk size")
-    parser.add_argument("--device", default=None, help="Torch device override (e.g. cuda, cpu)")
+    parser.add_argument("--batch-size",
+                        type=int,
+                        default=64,
+                        help="GPU embedding batch size")
+    parser.add_argument("--chunk-size",
+                        type=int,
+                        default=4096,
+                        help="Checkpoint chunk size")
+    parser.add_argument("--device",
+                        default=None,
+                        help="Torch device override (e.g. cuda, cpu)")
     parser.add_argument(
         "--embed-model",
         default=None,
-        help=f"Embedding model ID for vector DB build (default: {EMBED_MODEL_ID})",
+        help=
+        f"Embedding model ID for vector DB build (default: {EMBED_MODEL_ID})",
     )
     args = parser.parse_args()
 
     if args.sqlite_only and args.vectors_only:
-        parser.error("--sqlite-only and --vectors-only cannot be used together")
+        parser.error(
+            "--sqlite-only and --vectors-only cannot be used together")
 
-    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm",
-                "ucum") if args.target == "all" else (args.target,))
+    targets = ((
+        "loinc",
+        "snomed",
+        "icd10cm",
+        "icd10pcs",
+        "rxnorm",
+        "ucum",
+        "icd11",
+    ) if args.target == "all" else (args.target, ))
 
     if not args.vectors_only:
         if "loinc" in targets:
@@ -63,6 +85,8 @@ def main() -> None:
             build_rxnorm_sqlite()
         if "ucum" in targets:
             build_ucum_sqlite()
+        if "icd11" in targets:
+            build_icd11_sqlite()
 
     if not args.sqlite_only:
         embedder = create_embedder(
@@ -101,6 +125,12 @@ def main() -> None:
             )
         if "ucum" in targets:
             build_ucum_vectors(
+                embedder=embedder,
+                batch_size=args.batch_size,
+                chunk_size=args.chunk_size,
+            )
+        if "icd11" in targets:
+            build_icd11_vectors(
                 embedder=embedder,
                 batch_size=args.batch_size,
                 chunk_size=args.chunk_size,

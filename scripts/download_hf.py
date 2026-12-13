@@ -21,6 +21,7 @@ from knowledge_db.config import (
     EMBED_MODEL_ID,
     ICD10CM_SQLITE_PATH,
     ICD10PCS_SQLITE_PATH,
+    ICD11_SQLITE_PATH,
     LOINC_SQLITE_PATH,
     RXNORM_SQLITE_PATH,
     SNOMED_SQLITE_PATH,
@@ -43,10 +44,12 @@ _SQLITE_PATHS: dict[str, pathlib.Path] = {
     "icd10pcs": ICD10PCS_SQLITE_PATH,
     "rxnorm": RXNORM_SQLITE_PATH,
     "ucum": UCUM_SQLITE_PATH,
+    "icd11": ICD11_SQLITE_PATH,
 }
 
 _SQLITE_REL_PATHS: dict[str, str] = {
-    key: path.relative_to(ROOT).as_posix() for key, path in _SQLITE_PATHS.items()
+    key: path.relative_to(ROOT).as_posix()
+    for key, path in _SQLITE_PATHS.items()
 }
 
 _DB_PREFIXES: dict[str, tuple[str, str]] = {
@@ -142,11 +145,18 @@ def _discover_remote_paths(
             repo_type=repo_type,
             revision=revision,
         )
-        by_path = {item.path: item for item in infos if isinstance(item, RepoFile)}
-        missing = [p for p in remote_paths if p not in by_path and not p.endswith(".meta.json")]
+        by_path = {
+            item.path: item
+            for item in infos if isinstance(item, RepoFile)
+        }
+        missing = [
+            p for p in remote_paths
+            if p not in by_path and not p.endswith(".meta.json")
+        ]
         if missing:
             raise FileNotFoundError(
-                f"Required files missing in {repo_id}@{revision}: {', '.join(missing)}")
+                f"Required files missing in {repo_id}@{revision}: {', '.join(missing)}"
+            )
         return [by_path[p] for p in remote_paths if p in by_path]
 
     selected: list[RepoFile] = []
@@ -168,7 +178,8 @@ def _discover_remote_paths(
             if not name.startswith(file_prefix):
                 continue
             is_sqlite = name == f"{file_prefix}.sqlite"
-            is_vector = name.endswith((".usearch", ".vectors.f16.npy", ".meta.json"))
+            is_vector = name.endswith(
+                (".usearch", ".vectors.f16.npy", ".meta.json"))
             if is_sqlite and not vectors_only:
                 selected.append(item)
             elif is_vector and not sqlite_only:
@@ -176,26 +187,38 @@ def _discover_remote_paths(
     return selected
 
 
-def verify_remote_signature(local_path: pathlib.Path, remote_file: RepoFile) -> dict[str, Any]:
+def verify_remote_signature(local_path: pathlib.Path,
+                            remote_file: RepoFile) -> dict[str, Any]:
     """Verify local file size and cryptographic hash against Hugging Face metadata."""
     actual_size = local_path.stat().st_size
     if remote_file.size is not None and actual_size != remote_file.size:
         raise ValueError(
-            f"Size mismatch for {local_path}: expected {remote_file.size} bytes, got {actual_size}")
+            f"Size mismatch for {local_path}: expected {remote_file.size} bytes, got {actual_size}"
+        )
 
     if remote_file.lfs is not None and remote_file.lfs.sha256:
         actual_sha256 = _sha256_file(local_path)
         if actual_sha256 != remote_file.lfs.sha256:
-            raise ValueError(f"LFS SHA-256 mismatch for {local_path}: "
-                             f"expected {remote_file.lfs.sha256}, got {actual_sha256}")
-        return {"hash_type": "lfs-sha256", "hash": actual_sha256, "size": actual_size}
+            raise ValueError(
+                f"LFS SHA-256 mismatch for {local_path}: "
+                f"expected {remote_file.lfs.sha256}, got {actual_sha256}")
+        return {
+            "hash_type": "lfs-sha256",
+            "hash": actual_sha256,
+            "size": actual_size
+        }
 
     if remote_file.blob_id:
         actual_blob_id = _git_blob_sha1(local_path)
         if actual_blob_id != remote_file.blob_id:
-            raise ValueError(f"Git blob SHA-1 mismatch for {local_path}: "
-                             f"expected {remote_file.blob_id}, got {actual_blob_id}")
-        return {"hash_type": "git-sha1", "hash": actual_blob_id, "size": actual_size}
+            raise ValueError(
+                f"Git blob SHA-1 mismatch for {local_path}: "
+                f"expected {remote_file.blob_id}, got {actual_blob_id}")
+        return {
+            "hash_type": "git-sha1",
+            "hash": actual_blob_id,
+            "size": actual_size
+        }
 
     return {"hash_type": "size-only", "hash": None, "size": actual_size}
 
@@ -207,12 +230,14 @@ def verify_file_format(local_path: pathlib.Path) -> str:
         with local_path.open("rb") as fh:
             magic = fh.read(len(_SQLITE_MAGIC))
         if magic != _SQLITE_MAGIC:
-            raise ValueError(f"Invalid SQLite header in {local_path}: {magic!r}")
+            raise ValueError(
+                f"Invalid SQLite header in {local_path}: {magic!r}")
         conn = sqlite3.connect(f"file:{local_path}?mode=ro", uri=True)
         try:
             schema_ver = conn.execute("PRAGMA schema_version;").fetchone()[0]
             table_count = conn.execute(
-                "SELECT count(*) FROM sqlite_master WHERE type='table';").fetchone()[0]
+                "SELECT count(*) FROM sqlite_master WHERE type='table';"
+            ).fetchone()[0]
         finally:
             conn.close()
         if table_count <= 0:
@@ -223,23 +248,27 @@ def verify_file_format(local_path: pathlib.Path) -> str:
         with local_path.open("rb") as fh:
             magic = fh.read(len(_NUMPY_MAGIC))
         if magic != _NUMPY_MAGIC:
-            raise ValueError(f"Invalid NumPy header in {local_path}: {magic!r}")
+            raise ValueError(
+                f"Invalid NumPy header in {local_path}: {magic!r}")
         arr = np.load(local_path, mmap_mode="r")
         if arr.ndim != 2 or arr.dtype != np.float16 or arr.shape[0] <= 0:
-            raise ValueError(f"Unexpected vector array shape/dtype in {local_path}: "
-                             f"shape={arr.shape}, dtype={arr.dtype}")
+            raise ValueError(
+                f"Unexpected vector array shape/dtype in {local_path}: "
+                f"shape={arr.shape}, dtype={arr.dtype}")
         return f"npy(shape={arr.shape}, dtype={arr.dtype})"
 
     if name.endswith(".usearch"):
         meta = Index.metadata(str(local_path))
         if not meta or meta.get("dimensions", 0) <= 0:
-            raise ValueError(f"Invalid USearch index metadata in {local_path}: {meta}")
+            raise ValueError(
+                f"Invalid USearch index metadata in {local_path}: {meta}")
         idx = Index.restore(str(local_path), view=True)
         count = len(idx)
         ndim = idx.ndim
         if count <= 0 or ndim <= 0:
             raise ValueError(
-                f"Empty or invalid USearch index {local_path}: len={count}, ndim={ndim}")
+                f"Empty or invalid USearch index {local_path}: len={count}, ndim={ndim}"
+            )
         return f"usearch(count={count}, ndim={ndim})"
 
     if name.endswith(".meta.json"):
@@ -261,11 +290,13 @@ def main() -> None:
         "repo_id",
         nargs="?",
         default=None,
-        help=f"Source Hugging Face repository ID (default: HF_REPO_ID or {DEFAULT_HF_REPO_ID})",
+        help=
+        f"Source Hugging Face repository ID (default: HF_REPO_ID or {DEFAULT_HF_REPO_ID})",
     )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm",
+                 "ucum", "icd11"),
         default="all",
         help="Which terminology database(s) to download (default: all)",
     )
@@ -283,12 +314,14 @@ def main() -> None:
     parser.add_argument(
         "--embed-model",
         default=None,
-        help=f"Embedding model ID whose vector files to download (default: {EMBED_MODEL_ID})",
+        help=
+        f"Embedding model ID whose vector files to download (default: {EMBED_MODEL_ID})",
     )
     parser.add_argument(
         "--all-models",
         action="store_true",
-        help="Download vector files for all models present in the remote repository",
+        help=
+        "Download vector files for all models present in the remote repository",
     )
     parser.add_argument(
         "--sqlite-only",
@@ -298,7 +331,8 @@ def main() -> None:
     parser.add_argument(
         "--vectors-only",
         action="store_true",
-        help="Only download USearch, vector, and metadata files (skip SQLite databases)",
+        help=
+        "Only download USearch, vector, and metadata files (skip SQLite databases)",
     )
     parser.add_argument(
         "--path-prefix",
@@ -342,17 +376,19 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.sqlite_only and args.vectors_only:
-        parser.error("--sqlite-only and --vectors-only cannot be used together")
+        parser.error(
+            "--sqlite-only and --vectors-only cannot be used together")
     if args.all_models and args.embed_model is not None:
         parser.error("--all-models and --embed-model cannot be used together")
 
-    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm",
-                "ucum") if args.target == "all" else (args.target,))
+    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm", "ucum",
+                "icd11") if args.target == "all" else (args.target, ))
     output_dir = args.output_dir.resolve()
 
     token: str | bool = args.token if args.token is not None else False
     api = HfApi(token=token)
-    repo_id = args.repo_id or os.environ.get("HF_REPO_ID") or DEFAULT_HF_REPO_ID
+    repo_id = args.repo_id or os.environ.get(
+        "HF_REPO_ID") or DEFAULT_HF_REPO_ID
 
     remote_files = _discover_remote_paths(
         api=api,
@@ -370,8 +406,8 @@ def main() -> None:
     total_bytes = sum(f.size or 0 for f in remote_files)
     print(f"Source repository: {repo_id} ({args.repo_type}@{args.revision})")
     for rf in remote_files:
-        sig = (f"sha256:{rf.lfs.sha256[:12]}..."
-               if rf.lfs and rf.lfs.sha256 else f"blob:{(rf.blob_id or '')[:12]}...")
+        sig = (f"sha256:{rf.lfs.sha256[:12]}..." if rf.lfs and rf.lfs.sha256
+               else f"blob:{(rf.blob_id or '')[:12]}...")
         print(f"  {rf.path} ({_format_size(rf.size or 0)}, {sig})")
     print(f"Total: {len(remote_files)} files, {_format_size(total_bytes)}")
 
@@ -383,7 +419,8 @@ def main() -> None:
         if args.verify_only:
             local_path = output_dir / rf.path
             if not local_path.exists():
-                raise FileNotFoundError(f"Local file missing for --verify-only: {local_path}")
+                raise FileNotFoundError(
+                    f"Local file missing for --verify-only: {local_path}")
         else:
             downloaded = hf_hub_download(
                 repo_id=repo_id,
@@ -402,7 +439,9 @@ def main() -> None:
         else:
             sig_info = verify_remote_signature(local_path, rf)
             hash_short = sig_info["hash"][:12] if sig_info["hash"] else "n/a"
-            print(f"  OK {rf.path}: {sig_info['hash_type']}={hash_short}... | {fmt_info}")
+            print(
+                f"  OK {rf.path}: {sig_info['hash_type']}={hash_short}... | {fmt_info}"
+            )
 
     print("All files verified successfully.")
 

@@ -23,6 +23,8 @@ RxNORM/data/
 RxNORM/db/
 UCUM/data/
 UCUM/db/
+ICD11/data/
+ICD11/db/
 *.sqlite
 *.sqlite.tmp
 *.usearch

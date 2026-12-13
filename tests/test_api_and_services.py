@@ -702,6 +702,7 @@ def built_test_client(tmp_path_factory: pytest.TempPathFactory) -> KnowledgeDBCl
         rxnorm_usearch_path=rxnorm_usearch,
         rxnorm_vectors_path=rxnorm_vecs,
         ucum_sqlite_path=root / "missing_ucum.sqlite",
+        icd11_sqlite_path=root / "missing_icd11.sqlite",
         embedder=embedder,
         reranker=reranker,
     )

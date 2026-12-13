@@ -114,6 +114,7 @@ Interactive OpenAPI / Swagger UI is available at `http://127.0.0.1:8000/docs`. S
 - `POST /api/v1/icd10cm/query` (alias: `POST /icd10cm/query`)
 - `POST /api/v1/icd10pcs/query` (alias: `POST /icd10pcs/query`)
 - `POST /api/v1/rxnorm/query` (alias: `POST /rxnorm/query`)
+- `POST /api/v1/icd11/query` (alias: `POST /icd11/query`)
 
 Queries default to `"rerank": false` for fast sub-40 ms CPU latency; set `"rerank": true` to enable optional second-stage reranker scoring.
 
@@ -168,6 +169,11 @@ curl -X POST http://127.0.0.1:8000/api/v1/rxnorm/query \
 - `GET /api/v1/rxnorm/ndc/{ndc}?limit=50` — 11-digit HIPAA / hyphenated FDA NDC lookup
 - `GET /api/v1/rxnorm/maps/snomed/{sctid}?limit=50` — reverse lookup RxNorm concepts mapped to a SNOMED CT concept
 - `GET /api/v1/rxnorm/maps/atc/{atc_code}?limit=50` — reverse lookup RxNorm concepts mapped to an ATC code or prefix
+- `GET /api/v1/icd11/chapters` — list all 28 ICD-11 MMS chapters (`01`–`26`, `V`, `X`)
+- `GET /api/v1/icd11/codes/{code}` — full ICD-11 code, entity, or postcoordination lookup (bilingual `en` + `zh-TW`, definitions, inclusions, exclusions, index terms, postcoordination axes)
+- `GET /api/v1/icd11/codes/{code}/hierarchy?direction=both&max_depth=3&limit=50`
+- `GET /api/v1/icd11/entities/{entity_id}` — look up any chapter, block, residual, or category by WHO entity ID/tail
+- `GET /api/v1/icd11/postcoordination?expr=...` — offline postcoordination expression parser & validator
 - `GET /health`, `GET /api/v1/models`, & `GET /api/v1/stats`
 
 ### CLI & Python Client Usage
@@ -178,6 +184,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/rxnorm/query \
 .venv/bin/python scripts/query.py icd10cm "第二型糖尿病" -k 5
 .venv/bin/python scripts/query.py icd10pcs "冠狀動脈繞道手術" -k 5 --billable-only
 .venv/bin/python scripts/query.py rxnorm "acetaminophen" -k 5 --prescribable-only
+.venv/bin/python scripts/query.py icd11 "第二型糖尿病" -k 5 --exclude-extension
 ```
 
 ```python
@@ -189,6 +196,7 @@ loinc_hits = client.query_loinc("空腹血糖 血清", k=5)
 icd10cm_hits = client.query_icd10cm("急性心肌梗塞", k=5, billable_only=True)
 icd10pcs_hits = client.query_icd10pcs("冠狀動脈繞道手術", k=5, billable_only=True)
 rxnorm_hits = client.query_rxnorm("acetaminophen", k=5, prescribable_only=True)
+icd11_hits = client.query_icd11("第二型糖尿病", k=5, exclude_extension=True)
 ```
 
 ---

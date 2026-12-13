@@ -51,6 +51,13 @@ Interactive OpenAPI / Swagger UI is available at `http://127.0.0.1:8000/docs`.
   - [`GET /api/v1/ucum/convert`](#get-apiv1ucumconvert)
   - [`GET /api/v1/ucum/prefixes`](#get-apiv1ucumprefixes)
   - [`GET /api/v1/ucum/classes`](#get-apiv1ucumclasses)
+- [ICD-11](#icd-11)
+  - [`POST /api/v1/icd11/query`](#post-apiv1icd11query)
+  - [`GET /api/v1/icd11/chapters`](#get-apiv1icd11chapters)
+  - [`GET /api/v1/icd11/codes/{code}`](#get-apiv1icd11codescode)
+  - [`GET /api/v1/icd11/codes/{code}/hierarchy`](#get-apiv1icd11codescodehierarchy)
+  - [`GET /api/v1/icd11/entities/{entity_id}`](#get-apiv1icd11entitiesentity_id)
+  - [`GET /api/v1/icd11/postcoordination`](#get-apiv1icd11postcoordination)
 - [Error Responses](#error-responses)
 
 ---
@@ -74,6 +81,7 @@ Returns service health, active embedding/reranker models, database readiness fla
   "icd10pcs_ready": true,
   "rxnorm_ready": true,
   "ucum_ready": true,
+  "icd11_ready": true,
   "available_models": {
     "default_embed_model": "Alibaba-NLP/gte-multilingual-base",
     "snomed": [
@@ -2072,11 +2080,71 @@ List UCUM unit class counts (`20` classes) and property counts (`102` properties
 
 ---
 
+## ICD-11
+
+### `POST /api/v1/icd11/query`
+
+Bilingual (English + Traditional Chinese `zh-TW` via WHO ICD-API `zh` + OpenCC `s2twp`) hybrid search across **ICD-11 MMS** coded categories (`35,674` valid coded categories spanning Chapters `01`–`26`, `V`, and `X`). Alias: `POST /icd11/query`.
+
+**Request Body**
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `text` | `string` | *(required)* | English or Traditional Chinese query text, ICD-11 code (`"1A00"`, `"1A030"`), or WHO URI |
+| `k` | `integer` | `10` | Number of results (`1`–`100`) |
+| `chapter` | `string \| null` | `null` | Filter by chapter (`'01'`–`'26'`, `'V'`, `'X'`, or chapter title substring) |
+| `primary_tabulation` | `boolean \| null` | `null` | Filter to Primary tabulation categories (`true`) or non-primary (`false`) |
+| `is_residual` | `boolean \| null` | `null` | Filter to residual categories (`.Y`/`.Z`) (`true`) or non-residuals (`false`) |
+| `is_extension` | `boolean \| null` | `null` | Filter to Chapter `X` extension codes (`true`) or stem/core chapters (`false`) |
+| `is_leaf` | `boolean \| null` | `null` | Filter to leaf categories (`true`) or non-leaf categories (`false`) |
+| `exclude_residuals` | `boolean` | `false` | Exclude `.Y`/`.Z` residual categories when `true` |
+| `exclude_extension` | `boolean` | `false` | Exclude Chapter `X` extension codes when `true` |
+| `rerank` | `boolean` | `false` | Enable optional second-stage cross-encoder reranking |
+| `rerank_candidates` | `integer` | `40` | Candidate pool size for reranker (`1`–`120`) |
+| `embed_model` | `string \| null` | `null` | Optional embedding model ID selecting a built USearch DB |
+
+---
+
+### `GET /api/v1/icd11/chapters`
+
+List all `28` ICD-11 MMS chapters (`01`–`26`, `V`, `X`) with bilingual titles, definitions, and row/block/category/residual counts.
+
+---
+
+### `GET /api/v1/icd11/codes/{code}`
+
+Look up an ICD-11 code (dotted or dotless, e.g. `1A00`, `NC92.71`, `NC9271`), entity ID/URI, or postcoordination expression (e.g. `1A00&XN62R`, `2A20.4/1A00&XN62R`). Returns bilingual titles, FSN, definitions, coding notes, inclusions, exclusions, index terms, postcoordination scales, ancestor breadcrumbs, children, and WHO URIs.
+
+---
+
+### `GET /api/v1/icd11/codes/{code}/hierarchy`
+
+Traverse parent/ancestor and descendant nodes in the ICD-11 MMS tree.
+
+**Query Parameters**: `direction` (`ancestors` | `descendants` | `both`, default `both`), `max_depth` (`1`–`10`, default `3`), `limit` (`1`–`500`, default `50`).
+
+---
+
+### `GET /api/v1/icd11/entities/{entity_id}`
+
+Look up any ICD-11 node (chapter, block, or category—including `_NOCODEASSIGNED` and residual tails such as `344162786/other`) by WHO entity ID or linearization tail.
+
+---
+
+### `GET /api/v1/icd11/postcoordination`
+
+Parse and validate an ICD-11 cluster (`/`) and extension (`&`) postcoordination expression offline against the local SQLite database.
+
+**Query Parameters**: `expr` (`string`, required; e.g. `1A00&XN62R` or `BD54/5A11`).
+
+---
+
+
 ## Error Responses
 
 ### `404 Not Found`
 
-Returned when a requested SNOMED-CT concept, LOINC code/panel, ICD-10-CM code, ICD-10-PCS code/range, RxNorm `RxCUI`, or specified `embed_model` index does not exist.
+Returned when a requested SNOMED-CT concept, LOINC code/panel, ICD-10-CM code, ICD-10-PCS code/range, ICD-11 code/entity, RxNorm `RxCUI`, or specified `embed_model` index does not exist.
 
 ```json
 {

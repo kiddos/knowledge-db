@@ -48,15 +48,25 @@ UCUM_SQLITE_PATH = UCUM_DB_DIR / "ucum_2.3.sqlite"
 UCUM_USEARCH_PATH = UCUM_DB_DIR / "ucum_2.3.usearch"
 UCUM_VECTORS_PATH = UCUM_DB_DIR / "ucum_2.3.vectors.f16.npy"
 
-MODELS_DIR = pathlib.Path(os.environ.get("KNOWLEDGE_DB_MODELS_DIR", str(ROOT_DIR / "models")))
+ICD11_DATA_DIR = ROOT_DIR / "ICD11" / "data"
+ICD11_DB_DIR = ROOT_DIR / "ICD11" / "db"
+ICD11_SQLITE_PATH = ICD11_DB_DIR / "icd11_20261212.sqlite"
+ICD11_USEARCH_PATH = ICD11_DB_DIR / "icd11_20261212.usearch"
+ICD11_VECTORS_PATH = ICD11_DB_DIR / "icd11_20261212.vectors.f16.npy"
+
+MODELS_DIR = pathlib.Path(
+    os.environ.get("KNOWLEDGE_DB_MODELS_DIR", str(ROOT_DIR / "models")))
 
 DEFAULT_EMBED_MODEL_ID = "Alibaba-NLP/gte-multilingual-base"
-EMBED_MODEL_ID = os.environ.get("KNOWLEDGE_DB_EMBED_MODEL", DEFAULT_EMBED_MODEL_ID)
+EMBED_MODEL_ID = os.environ.get("KNOWLEDGE_DB_EMBED_MODEL",
+                                DEFAULT_EMBED_MODEL_ID)
 ONNX_EMBED_MODEL_ID = os.environ.get("KNOWLEDGE_DB_ONNX_EMBED_MODEL",
                                      "onnx-community/gte-multilingual-base")
-ONNX_EMBED_FILE = os.environ.get("KNOWLEDGE_DB_ONNX_EMBED_FILE", "onnx/model.onnx")
+ONNX_EMBED_FILE = os.environ.get("KNOWLEDGE_DB_ONNX_EMBED_FILE",
+                                 "onnx/model.onnx")
 DEFAULT_RERANK_MODEL_ID = "Qwen/Qwen3-Reranker-0.6B"
-RERANK_MODEL_ID = os.environ.get("KNOWLEDGE_DB_RERANK_MODEL", DEFAULT_RERANK_MODEL_ID)
+RERANK_MODEL_ID = os.environ.get("KNOWLEDGE_DB_RERANK_MODEL",
+                                 DEFAULT_RERANK_MODEL_ID)
 ONNX_RERANK_FILE = os.environ.get("KNOWLEDGE_DB_ONNX_RERANK_FILE", "")
 
 
@@ -89,7 +99,8 @@ SQLITE_BUILD_PAGE_SIZE = _env_int("KNOWLEDGE_DB_SQLITE_PAGE_SIZE", 8192)
 
 SNOMED_QUERY_INSTRUCTION = (
     "Given a clinical term, symptom, diagnosis, procedure, anatomy, or substance query "
-    "(in English or Traditional Chinese), retrieve the matching SNOMED CT concept.")
+    "(in English or Traditional Chinese), retrieve the matching SNOMED CT concept."
+)
 LOINC_QUERY_INSTRUCTION = (
     "Given a laboratory test, clinical observation, panel, or measurement query "
     "(in English or Traditional Chinese), retrieve the matching LOINC term.")
@@ -102,7 +113,8 @@ LOINC_RERANK_INSTRUCTION = (
     "(supporting English and Traditional Chinese).")
 ICD10CM_QUERY_INSTRUCTION = (
     "Given a diagnosis, symptom, injury, neoplasm, poisoning, or clinical condition query "
-    "(in English or Traditional Chinese), retrieve the matching ICD-10-CM code.")
+    "(in English or Traditional Chinese), retrieve the matching ICD-10-CM code."
+)
 ICD10CM_RERANK_INSTRUCTION = (
     "Determine whether the ICD-10-CM diagnosis code and description accurately represent "
     "the clinical condition, injury, poisoning, or reason for encounter in the user query "
@@ -117,16 +129,27 @@ ICD10PCS_RERANK_INSTRUCTION = (
     "user query (supporting English and Traditional Chinese).")
 RXNORM_QUERY_INSTRUCTION = (
     "Given a medication, active ingredient, brand name, clinical drug, dose form, "
-    "or NDC query (in English or Traditional Chinese), retrieve the matching RxNorm concept.")
+    "or NDC query (in English or Traditional Chinese), retrieve the matching RxNorm concept."
+)
 RXNORM_RERANK_INSTRUCTION = (
     "Determine whether the RxNorm drug, ingredient, brand name, or dose form concept "
-    "accurately matches the medication query (supporting English and Traditional Chinese).")
+    "accurately matches the medication query (supporting English and Traditional Chinese)."
+)
 UCUM_QUERY_INSTRUCTION = (
     "Given a unit of measure, prefix, physical property, or clinical laboratory unit expression "
-    "query (in English or Traditional Chinese), retrieve the matching UCUM unit or expression.")
+    "query (in English or Traditional Chinese), retrieve the matching UCUM unit or expression."
+)
 UCUM_RERANK_INSTRUCTION = (
     "Determine whether the UCUM unit, prefix, or clinical unit expression accurately represents "
     "the unit of measure or physical property requested in the query "
+    "(supporting English and Traditional Chinese).")
+ICD11_QUERY_INSTRUCTION = (
+    "Given a disease, syndrome, symptom, injury, traditional medicine condition, functioning "
+    "assessment, or extension code query (in English or Traditional Chinese), retrieve the "
+    "matching ICD-11 MMS entity.")
+ICD11_RERANK_INSTRUCTION = (
+    "Determine whether the ICD-11 MMS category, definition, inclusion terms, and index terms "
+    "accurately represent the clinical condition or extension concept in the user query "
     "(supporting English and Traditional Chinese).")
 
 _TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
@@ -136,6 +159,7 @@ _TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
     "icd10pcs": ("icd10pcs_2027", ICD10PCS_DB_DIR),
     "rxnorm": ("rxnorm_20261207", RXNORM_DB_DIR),
     "ucum": ("ucum_2.3", UCUM_DB_DIR),
+    "icd11": ("icd11_20261212", ICD11_DB_DIR),
 }
 
 
@@ -175,7 +199,8 @@ def resolve_vector_paths(
 
     legacy_usearch = base_dir / f"{prefix}.usearch"
     legacy_vectors = base_dir / f"{prefix}.vectors.f16.npy"
-    if eff_model == DEFAULT_EMBED_MODEL_ID and legacy_usearch.exists() and legacy_vectors.exists():
+    if eff_model == DEFAULT_EMBED_MODEL_ID and legacy_usearch.exists(
+    ) and legacy_vectors.exists():
         return legacy_usearch, legacy_vectors
 
     return model_usearch, model_vectors
@@ -204,7 +229,8 @@ def discover_vector_dbs(
         if is_legacy:
             model_id = DEFAULT_EMBED_MODEL_ID
             meta: dict[str, Any] = {}
-        elif usearch_path.name.startswith(f"{prefix}.") and usearch_path.name.endswith(".usearch"):
+        elif usearch_path.name.startswith(
+                f"{prefix}.") and usearch_path.name.endswith(".usearch"):
             slug = usearch_path.name[len(prefix) + 1:-len(".usearch")]
             meta_path = vector_meta_path(usearch_path)
             meta = {}
@@ -226,7 +252,8 @@ def discover_vector_dbs(
             "legacy": is_legacy,
         }
         # Prefer model-specific suffixed DB over legacy unsuffixed DB for the same model_id.
-        if model_id not in by_model or (by_model[model_id]["legacy"] and not is_legacy):
+        if model_id not in by_model or (by_model[model_id]["legacy"]
+                                        and not is_legacy):
             by_model[model_id] = entry
 
     return list(by_model.values())
