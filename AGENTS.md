@@ -122,4 +122,5 @@ Read `SNOMED-CT/notes.md`, `LOINC/notes.md`, `ICD10-CM/notes.md`, `ICD10-PCS/not
 - **Do not overwrite or delete** `LOINC/data/`, `SNOMED-CT/data/`, `ICD10-CM/data/`, `ICD10-PCS/data/`, `RxNORM/data/`, or the prebuilt `db/` files unless explicitly rebuilding them.
 - **Verify changes** with `.venv/bin/pytest -v` and `.venv/bin/yapf --diff -r src tests scripts SNOMED-CT/scripts LOINC/scripts` after any code edit, and run `scripts/evaluate.py` when modifying retrieval, tokenization, or scoring logic.
 - **Keep `API.md` in sync**: Update `API.md` (and `README.md` if applicable) whenever a new REST endpoint, request/response field, or terminology API is added or changed.
+- **Keep `VECTOR_TEMPLATES.md` in sync**: Update `VECTOR_TEMPLATES.md` whenever a new terminology is added or an existing `search_doc` vector template (or embedder passage prefix) is modified.
 - **Keep Hugging Face sync scripts in sync**: Update `scripts/upload_hf.py` and `scripts/download_hf.py` (and ask the user whether to sync prebuilt DBs) whenever a new terminology database/API is added.
