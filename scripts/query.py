@@ -16,15 +16,11 @@ def main() -> None:
         "Query SNOMED-CT, LOINC, ICD-10-CM, ICD-10-PCS, or RxNorm top-k codes from the built knowledge DB."
     )
     parser.add_argument("target",
-                        choices=("snomed", "loinc", "icd10cm", "icd10pcs",
-                                 "rxnorm", "ucum", "icd11"),
+                        choices=("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum",
+                                 "icd11", "hpo"),
                         help="Terminology to query")
-    parser.add_argument("text",
-                        help="English or Traditional Chinese query text")
-    parser.add_argument("-k",
-                        type=int,
-                        default=10,
-                        help="Number of results to return")
+    parser.add_argument("text", help="English or Traditional Chinese query text")
+    parser.add_argument("-k", type=int, default=10, help="Number of results to return")
     rerank_group = parser.add_mutually_exclusive_group()
     rerank_group.add_argument(
         "--rerank",
@@ -39,52 +35,30 @@ def main() -> None:
         help="Disable Qwen3 reranker (default fast mode)",
     )
     parser.set_defaults(rerank=DEFAULT_RERANK)
-    parser.add_argument("--semantic-tag",
-                        default=None,
-                        help="SNOMED semantic tag filter")
-    parser.add_argument("--branch",
-                        default=None,
-                        help="SNOMED top-level hierarchy filter")
-    parser.add_argument("--classtype",
-                        default=None,
-                        help="LOINC ClassType (1..4)")
-    parser.add_argument("--loinc-class",
-                        default=None,
-                        help="LOINC CLASS (e.g. CHEM)")
-    parser.add_argument("--scale",
-                        default=None,
-                        help="LOINC SCALE_TYP (e.g. Qn)")
-    parser.add_argument("--chapter",
-                        default=None,
-                        help="ICD-10-CM chapter (e.g. 4 or E00-E89)")
-    parser.add_argument("--section",
-                        default=None,
-                        help="ICD-10-CM/PCS section filter")
-    parser.add_argument("--table",
-                        default=None,
-                        help="ICD-10-PCS 3-char table prefix (e.g. 021)")
-    parser.add_argument("--body-system",
-                        default=None,
-                        help="ICD-10-PCS body system code or name")
+    parser.add_argument("--semantic-tag", default=None, help="SNOMED semantic tag filter")
+    parser.add_argument("--branch", default=None, help="SNOMED top-level hierarchy filter")
+    parser.add_argument("--classtype", default=None, help="LOINC ClassType (1..4)")
+    parser.add_argument("--loinc-class", default=None, help="LOINC CLASS (e.g. CHEM)")
+    parser.add_argument("--scale", default=None, help="LOINC SCALE_TYP (e.g. Qn)")
+    parser.add_argument("--chapter", default=None, help="ICD-10-CM chapter (e.g. 4 or E00-E89)")
+    parser.add_argument("--section", default=None, help="ICD-10-CM/PCS section filter")
+    parser.add_argument("--table", default=None, help="ICD-10-PCS 3-char table prefix (e.g. 021)")
+    parser.add_argument("--body-system", default=None, help="ICD-10-PCS body system code or name")
     parser.add_argument("--root-operation",
                         default=None,
                         help="ICD-10-PCS root operation code or name")
-    parser.add_argument("--approach",
+    parser.add_argument("--approach", default=None, help="ICD-10-PCS approach code or name")
+    parser.add_argument("--billable-only",
+                        action="store_true",
                         default=None,
-                        help="ICD-10-PCS approach code or name")
-    parser.add_argument(
-        "--billable-only",
-        action="store_true",
-        default=None,
-        help="ICD-10-CM/PCS filter to leaf/valid billable codes")
+                        help="ICD-10-CM/PCS filter to leaf/valid billable codes")
     parser.add_argument("--tty",
                         default=None,
                         help="RxNorm Term Type filter (e.g. IN, BN, SCD, SBD)")
-    parser.add_argument(
-        "--prescribable-only",
-        action="store_true",
-        default=None,
-        help="RxNorm filter to Current Prescribable Content (CVF=4096)")
+    parser.add_argument("--prescribable-only",
+                        action="store_true",
+                        default=None,
+                        help="RxNorm filter to Current Prescribable Content (CVF=4096)")
     parser.add_argument("--is-brand",
                         action="store_true",
                         default=None,
@@ -93,34 +67,32 @@ def main() -> None:
                         action="store_true",
                         default=None,
                         help="RxNorm filter to concepts with linked NDCs")
-    parser.add_argument(
-        "--entry-type",
-        default=None,
-        help="UCUM entry type ('prefix', 'base-unit', 'unit', 'common-unit')")
-    parser.add_argument("--ucum-class",
+    parser.add_argument("--entry-type",
                         default=None,
-                        help="UCUM class filter (e.g. 'si')")
-    parser.add_argument("--property",
+                        help="UCUM entry type ('prefix', 'base-unit', 'unit', 'common-unit')")
+    parser.add_argument("--ucum-class", default=None, help="UCUM class filter (e.g. 'si')")
+    parser.add_argument("--property", default=None, help="UCUM property filter (e.g. 'length')")
+    parser.add_argument("--exclude-residuals",
+                        action="store_true",
+                        help="ICD-11 filter to exclude .Y/.Z residual categories")
+    parser.add_argument("--exclude-extension",
+                        action="store_true",
+                        help="ICD-11 filter to exclude Chapter X extension codes")
+    parser.add_argument("--organ-system", default=None, help="HPO organ-system sub-branch filter")
+    parser.add_argument("--ancestor", default=None, help="HPO ancestor ID filter (e.g. HP:0001250)")
+    parser.add_argument("--leaf-only",
+                        action="store_true",
                         default=None,
-                        help="UCUM property filter (e.g. 'length')")
-    parser.add_argument(
-        "--exclude-residuals",
-        action="store_true",
-        help="ICD-11 filter to exclude .Y/.Z residual categories")
-    parser.add_argument(
-        "--exclude-extension",
-        action="store_true",
-        help="ICD-11 filter to exclude Chapter X extension codes")
-    parser.add_argument("--embed-model",
+                        help="HPO filter to leaf terms")
+    parser.add_argument("--has-xref",
+                        action="store_true",
                         default=None,
-                        help="Embedding model ID / vector DB")
-    parser.add_argument("--rerank-model",
-                        default=None,
-                        help="Reranker model ID to use")
+                        help="HPO filter to terms with external xrefs")
+    parser.add_argument("--embed-model", default=None, help="Embedding model ID / vector DB")
+    parser.add_argument("--rerank-model", default=None, help="Reranker model ID to use")
     args = parser.parse_args()
 
-    client = KnowledgeDBClient(embed_model=args.embed_model,
-                               rerank_model=args.rerank_model)
+    client = KnowledgeDBClient(embed_model=args.embed_model, rerank_model=args.rerank_model)
     if args.target == "snomed":
         results = client.query_snomed(
             text=args.text,
@@ -185,6 +157,17 @@ def main() -> None:
             chapter=args.chapter,
             exclude_residuals=args.exclude_residuals,
             exclude_extension=args.exclude_extension,
+            rerank=args.rerank,
+        )
+    else:
+        results = client.query_hpo(
+            text=args.text,
+            k=args.k,
+            branch=args.branch,
+            organ_system=args.organ_system,
+            ancestor=args.ancestor,
+            leaf_only=args.leaf_only,
+            has_xref=args.has_xref,
             rerank=args.rerank,
         )
     print(json.dumps(results, indent=2, ensure_ascii=False))

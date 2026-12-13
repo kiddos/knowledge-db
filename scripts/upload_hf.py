@@ -12,6 +12,7 @@ from huggingface_hub import CommitOperationAdd, HfApi
 
 from knowledge_db.config import (
     EMBED_MODEL_ID,
+    HPO_SQLITE_PATH,
     ICD10CM_SQLITE_PATH,
     ICD10PCS_SQLITE_PATH,
     ICD11_SQLITE_PATH,
@@ -34,6 +35,7 @@ _SQLITE_PATHS: dict[str, pathlib.Path] = {
     "rxnorm": RXNORM_SQLITE_PATH,
     "ucum": UCUM_SQLITE_PATH,
     "icd11": ICD11_SQLITE_PATH,
+    "hpo": HPO_SQLITE_PATH,
 }
 
 
@@ -51,9 +53,8 @@ def collect_db_files(
     def _add(path: pathlib.Path, *, required: bool = True) -> None:
         if not path.exists():
             if required:
-                raise FileNotFoundError(
-                    f"Required database file not found: {path}. "
-                    "Run scripts/build_all.py first.")
+                raise FileNotFoundError(f"Required database file not found: {path}. "
+                                        "Run scripts/build_all.py first.")
             return
         if path not in seen:
             seen.add(path)
@@ -108,13 +109,11 @@ def main() -> None:
         "repo_id",
         nargs="?",
         default=None,
-        help=
-        "Target Hugging Face repository ID (default: HF_REPO_ID or <username>/knowledge-db)",
+        help="Target Hugging Face repository ID (default: HF_REPO_ID or <username>/knowledge-db)",
     )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm",
-                 "ucum", "icd11"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum", "icd11", "hpo"),
         default="all",
         help="Which terminology database(s) to upload (default: all)",
     )
@@ -127,20 +126,17 @@ def main() -> None:
     parser.add_argument(
         "--public",
         action="store_true",
-        help=
-        "Create the repository as public instead of private (default: private)",
+        help="Create the repository as public instead of private (default: private)",
     )
     parser.add_argument(
         "--embed-model",
         default=None,
-        help=
-        f"Embedding model ID whose vector files to upload (default: {EMBED_MODEL_ID})",
+        help=f"Embedding model ID whose vector files to upload (default: {EMBED_MODEL_ID})",
     )
     parser.add_argument(
         "--all-models",
         action="store_true",
-        help=
-        "Upload vector files for all discovered embedding models instead of only --embed-model",
+        help="Upload vector files for all discovered embedding models instead of only --embed-model",
     )
     parser.add_argument(
         "--sqlite-only",
@@ -150,8 +146,7 @@ def main() -> None:
     parser.add_argument(
         "--vectors-only",
         action="store_true",
-        help=
-        "Only upload USearch, vector, and metadata files (skip SQLite databases)",
+        help="Only upload USearch, vector, and metadata files (skip SQLite databases)",
     )
     parser.add_argument(
         "--path-prefix",
@@ -182,25 +177,22 @@ def main() -> None:
     parser.add_argument(
         "--token",
         default=None,
-        help=
-        "Hugging Face API token (defaults to HF_TOKEN env var or cached login)",
+        help="Hugging Face API token (defaults to HF_TOKEN env var or cached login)",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help=
-        "List files and sizes that would be uploaded without contacting Hugging Face",
+        help="List files and sizes that would be uploaded without contacting Hugging Face",
     )
     args = parser.parse_args()
 
     if args.sqlite_only and args.vectors_only:
-        parser.error(
-            "--sqlite-only and --vectors-only cannot be used together")
+        parser.error("--sqlite-only and --vectors-only cannot be used together")
     if args.all_models and args.embed_model is not None:
         parser.error("--all-models and --embed-model cannot be used together")
 
-    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm", "ucum",
-                "icd11") if args.target == "all" else (args.target, ))
+    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm", "ucum", "icd11",
+                "hpo") if args.target == "all" else (args.target,))
     files = collect_db_files(
         targets=targets,
         embed_model=args.embed_model,
@@ -217,8 +209,7 @@ def main() -> None:
         repo_path = f"{prefix}/{rel_path}" if prefix else rel_path
         size = path.stat().st_size
         total_bytes += size
-        operations.append(
-            CommitOperationAdd(path_in_repo=repo_path, path_or_fileobj=path))
+        operations.append(CommitOperationAdd(path_in_repo=repo_path, path_or_fileobj=path))
         print(f"  {repo_path} ({_format_size(size)})")
 
     print(f"Total: {len(operations)} files, {_format_size(total_bytes)}")
@@ -227,8 +218,7 @@ def main() -> None:
         print("Dry run enabled; skipping Hugging Face upload.")
         return
 
-    commit_message = args.commit_message or (
-        f"Upload prepared knowledge-db ({', '.join(targets)})")
+    commit_message = args.commit_message or (f"Upload prepared knowledge-db ({', '.join(targets)})")
 
     api = HfApi(token=args.token)
     repo_id = args.repo_id or os.environ.get("HF_REPO_ID")

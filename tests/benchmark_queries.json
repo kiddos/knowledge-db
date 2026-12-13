@@ -962,5 +962,67 @@
       "query": "N02BE01",
       "expected_any": ["161"]
     }
+  ],
+  "hpo": [
+    {
+      "id": "hpo_seizure_en",
+      "lang": "en",
+      "query": "seizure",
+      "expected_any": ["HP:0001250"]
+    },
+    {
+      "id": "hpo_seizure_zh",
+      "lang": "zh-TW",
+      "query": "癲癇發作",
+      "expected_any": ["HP:0001250"]
+    },
+    {
+      "id": "hpo_vsd_en",
+      "lang": "en",
+      "query": "ventricular septal defect",
+      "expected_any": ["HP:0001629"]
+    },
+    {
+      "id": "hpo_vsd_zh",
+      "lang": "zh-TW",
+      "query": "心室中膈缺損",
+      "expected_any": ["HP:0001629"]
+    },
+    {
+      "id": "hpo_ar_inheritance_en",
+      "lang": "en",
+      "query": "autosomal recessive inheritance",
+      "expected_any": ["HP:0000007"]
+    },
+    {
+      "id": "hpo_ar_inheritance_zh",
+      "lang": "zh-TW",
+      "query": "體染色體隱性遺傳",
+      "expected_any": ["HP:0000007"]
+    },
+    {
+      "id": "hpo_microcephaly_zh",
+      "lang": "zh-TW",
+      "query": "小頭畸形",
+      "expected_any": ["HP:0000252"]
+    },
+    {
+      "id": "hpo_scoliosis_zh",
+      "lang": "zh-TW",
+      "query": "脊椎側彎",
+      "expected_any": ["HP:0002650"]
+    },
+    {
+      "id": "hpo_short_stature_zh",
+      "lang": "zh-TW",
+      "query": "身材矮小",
+      "expected_any": ["HP:0004322"]
+    },
+    {
+      "id": "hpo_exact_id",
+      "lang": "code",
+      "query": "HP:0000003",
+      "expected_any": ["HP:0000003"]
+    }
   ]
 }

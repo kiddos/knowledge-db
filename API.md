@@ -2139,6 +2139,54 @@ Parse and validate an ICD-11 cluster (`/`) and extension (`&`) postcoordination 
 
 ---
 
+## HPO (`2026-12-09`) Endpoints
+
+### `POST /api/v1/hpo/query` (alias: `POST /hpo/query`)
+
+Hybrid semantic + FTS5 + graph-centrality search across **19,999** active Human Phenotype Ontology (HPO) terms (with exact `HP:XXXXXXX`, `alt_id`, and `xref` matching).
+
+**Request Body (`HpoQueryRequest`)**:
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `text` | `string` | required | English or Traditional Chinese query text, HPO ID, or xref |
+| `k` | `integer` | `10` | Number of results (`1`–`100`) |
+| `branch` | `string \| null` | `null` | Top-level branch ID or name (e.g. `HP:0000118` or `Mode of inheritance`) |
+| `organ_system` | `string \| null` | `null` | Organ-system sub-branch ID or name under Phenotypic abnormality |
+| `ancestor` | `string \| null` | `null` | Ancestor HPO ID (e.g. `HP:0001250`) restricting search to its subtree |
+| `leaf_only` | `boolean \| null` | `null` | Filter to leaf terms (`true`) or internal grouping terms (`false`) |
+| `has_xref` | `boolean \| null` | `null` | Filter to terms with external cross-references |
+| `rerank` | `boolean` | `false` | Apply optional second-stage cross-encoder reranking |
+| `rerank_candidates` | `integer` | `40` | Candidate pool size (`1`–`120`) |
+| `embed_model` | `string \| null` | `null` | Optional embedding model ID selecting a specific USearch DB |
+
+---
+
+### `GET /api/v1/hpo/terms/{hp_id}`
+
+Look up an HPO term by canonical `HP:XXXXXXX`, colonless `HPXXXXXXX`, 7-digit ID, or `alt_id` (resolving `alt_id` transparently and returning `parents`, `children`, `synonyms`, `xrefs`, `subsets`, `branches`, and `replaced_by`/`consider` for obsolete terms).
+
+---
+
+### `GET /api/v1/hpo/terms/{hp_id}/ancestors` & `/descendants`
+
+BFS `is_a` hierarchy traversal for an HPO term.
+
+**Query Parameters**: `max_depth` (`integer`, default `5`, `1`–`20`), `limit` (`integer`, default `200`, `1`–`1000`).
+
+---
+
+### `GET /api/v1/hpo/xref/{xref_code}`
+
+Reverse lookup from an external cross-reference (e.g. `ICD-10:Q21.0`, `NCIT:C3449`, or bare code `Q21.0`) to matching HPO terms.
+
+---
+
+### `GET /api/v1/hpo/branches`
+
+List the 7 top-level HPO branches and 23 organ-system sub-branches under `HP:0000118` with term counts.
+
+---
 
 ## Error Responses
 

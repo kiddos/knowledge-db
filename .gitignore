@@ -25,6 +25,8 @@ UCUM/data/
 UCUM/db/
 ICD11/data/
 ICD11/db/
+HPO/data/
+HPO/db/
 *.sqlite
 *.sqlite.tmp
 *.usearch

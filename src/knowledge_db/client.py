@@ -11,6 +11,7 @@ from knowledge_db.config import (
     DEFAULT_RERANK_CANDIDATES,
     DEFAULT_TOP_K,
     EMBED_MODEL_ID,
+    HPO_SQLITE_PATH,
     ICD10CM_SQLITE_PATH,
     ICD10PCS_SQLITE_PATH,
     ICD11_SQLITE_PATH,
@@ -23,6 +24,7 @@ from knowledge_db.config import (
     resolve_vector_paths,
 )
 from knowledge_db.embeddings import create_embedder, create_reranker
+from knowledge_db.hpo.service import HpoService
 from knowledge_db.icd10cm.service import Icd10cmService
 from knowledge_db.icd10pcs.service import Icd10pcsService
 from knowledge_db.icd11.service import Icd11Service
@@ -63,17 +65,17 @@ class KnowledgeDBClient:
         icd11_sqlite_path: pathlib.Path = ICD11_SQLITE_PATH,
         icd11_usearch_path: pathlib.Path | None = None,
         icd11_vectors_path: pathlib.Path | None = None,
+        hpo_sqlite_path: pathlib.Path = HPO_SQLITE_PATH,
+        hpo_usearch_path: pathlib.Path | None = None,
+        hpo_vectors_path: pathlib.Path | None = None,
     ) -> None:
-        self.embed_model_id = str(embed_model
-                                  or getattr(embedder, "model_id", None)
-                                  or EMBED_MODEL_ID)
-        self._embedder_factory = embedder_factory or (
-            lambda m: create_embedder(model_id=m))
+        self.embed_model_id = str(embed_model or getattr(embedder, "model_id", None) or
+                                  EMBED_MODEL_ID)
+        self._embedder_factory = embedder_factory or (lambda m: create_embedder(model_id=m))
         self.embedder = embedder if embedder is not None else self._embedder_factory(
             self.embed_model_id)
-        self.rerank_model_id = str(rerank_model
-                                   or getattr(reranker, "model_id", None)
-                                   or RERANK_MODEL_ID)
+        self.rerank_model_id = str(rerank_model or getattr(reranker, "model_id", None) or
+                                   RERANK_MODEL_ID)
         self.reranker = (reranker if reranker is not None else create_reranker(
             model_id=self.rerank_model_id))
 
@@ -117,6 +119,12 @@ class KnowledgeDBClient:
             "icd11",
             model_id=self.embed_model_id,
             db_dir=icd11_sqlite_path.parent,
+            for_build=False,
+        )
+        def_hpo_usearch, def_hpo_vectors = resolve_vector_paths(
+            "hpo",
+            model_id=self.embed_model_id,
+            db_dir=hpo_sqlite_path.parent,
             for_build=False,
         )
 
@@ -169,10 +177,8 @@ class KnowledgeDBClient:
         )
         self.ucum = UcumService(
             sqlite_path=ucum_sqlite_path,
-            usearch_path=ucum_usearch_path
-            if ucum_usearch_path is not None else def_ucum_usearch,
-            vectors_path=ucum_vectors_path
-            if ucum_vectors_path is not None else def_ucum_vectors,
+            usearch_path=ucum_usearch_path if ucum_usearch_path is not None else def_ucum_usearch,
+            vectors_path=ucum_vectors_path if ucum_vectors_path is not None else def_ucum_vectors,
             embedder=self.embedder,
             reranker=self.reranker,
         )
@@ -185,24 +191,29 @@ class KnowledgeDBClient:
             embedder=self.embedder,
             reranker=self.reranker,
         )
+        self.hpo = HpoService(
+            sqlite_path=hpo_sqlite_path,
+            usearch_path=hpo_usearch_path if hpo_usearch_path is not None else def_hpo_usearch,
+            vectors_path=hpo_vectors_path if hpo_vectors_path is not None else def_hpo_vectors,
+            embedder=self.embedder,
+            reranker=self.reranker,
+        )
         self._lock = threading.Lock()
-        self._model_bundles: dict[str, tuple[object, SnomedService,
-                                             LoincService, Icd10cmService,
-                                             Icd10pcsService, RxnormService,
-                                             UcumService, Icd11Service]] = {
+        self._model_bundles: dict[str, tuple[object, SnomedService, LoincService, Icd10cmService,
+                                             Icd10pcsService, RxnormService, UcumService,
+                                             Icd11Service, HpoService]] = {
                                                  self.embed_model_id:
-                                                 (self.embedder, self.snomed,
-                                                  self.loinc, self.icd10cm,
-                                                  self.icd10pcs, self.rxnorm,
-                                                  self.ucum, self.icd11),
+                                                     (self.embedder, self.snomed, self.loinc,
+                                                      self.icd10cm, self.icd10pcs, self.rxnorm,
+                                                      self.ucum, self.icd11, self.hpo),
                                              }
 
     def _get_service_for_model(
         self,
         terminology: str,
         embed_model: str | None = None,
-    ) -> tuple[str, SnomedService | LoincService | Icd10cmService
-               | Icd10pcsService | RxnormService | UcumService | Icd11Service]:
+    ) -> tuple[str, SnomedService | LoincService | Icd10cmService | Icd10pcsService |
+               RxnormService | UcumService | Icd11Service | HpoService]:
         target_model = embed_model or self.embed_model_id
         service_map = {
             "snomed": self.snomed,
@@ -212,6 +223,7 @@ class KnowledgeDBClient:
             "rxnorm": self.rxnorm,
             "ucum": self.ucum,
             "icd11": self.icd11,
+            "hpo": self.hpo,
         }
         if target_model == self.embed_model_id:
             return target_model, service_map[terminology]
@@ -224,10 +236,7 @@ class KnowledgeDBClient:
             for_build=False,
         )
         if not target_usearch.exists() or not target_vectors.exists():
-            available = [
-                d["model_id"]
-                for d in discover_vector_dbs(terminology, db_dir=db_dir)
-            ]
+            available = [d["model_id"] for d in discover_vector_dbs(terminology, db_dir=db_dir)]
             raise FileNotFoundError(
                 f"No built {terminology.upper()} vector database for embed_model={target_model!r}. "
                 f"Available models: {available}")
@@ -276,6 +285,12 @@ class KnowledgeDBClient:
                     "icd11",
                     model_id=target_model,
                     db_dir=self.icd11.sqlite_path.parent,
+                    for_build=False,
+                )
+                hpo_usearch, hpo_vectors = resolve_vector_paths(
+                    "hpo",
+                    model_id=target_model,
+                    db_dir=self.hpo.sqlite_path.parent,
                     for_build=False,
                 )
                 snomed_svc = SnomedService(
@@ -329,8 +344,15 @@ class KnowledgeDBClient:
                     embedder=model_embedder,
                     reranker=self.reranker,
                 )
-                bundle = (model_embedder, snomed_svc, loinc_svc, icd10cm_svc,
-                          icd10pcs_svc, rxnorm_svc, ucum_svc, icd11_svc)
+                hpo_svc = HpoService(
+                    sqlite_path=self.hpo.sqlite_path,
+                    usearch_path=hpo_usearch,
+                    vectors_path=hpo_vectors,
+                    embedder=model_embedder,
+                    reranker=self.reranker,
+                )
+                bundle = (model_embedder, snomed_svc, loinc_svc, icd10cm_svc, icd10pcs_svc,
+                          rxnorm_svc, ucum_svc, icd11_svc, hpo_svc)
                 self._model_bundles[target_model] = bundle
 
         idx_map = {
@@ -341,32 +363,22 @@ class KnowledgeDBClient:
             "rxnorm": 5,
             "ucum": 6,
             "icd11": 7,
+            "hpo": 8,
         }
         return target_model, bundle[idx_map[terminology]]
 
     def available_models(self) -> dict[str, Any]:
         """List available built vector databases per terminology."""
         return {
-            "default_embed_model":
-            self.embed_model_id,
-            "snomed":
-            discover_vector_dbs("snomed",
-                                db_dir=self.snomed.sqlite_path.parent),
-            "loinc":
-            discover_vector_dbs("loinc", db_dir=self.loinc.sqlite_path.parent),
-            "icd10cm":
-            discover_vector_dbs("icd10cm",
-                                db_dir=self.icd10cm.sqlite_path.parent),
-            "icd10pcs":
-            discover_vector_dbs("icd10pcs",
-                                db_dir=self.icd10pcs.sqlite_path.parent),
-            "rxnorm":
-            discover_vector_dbs("rxnorm",
-                                db_dir=self.rxnorm.sqlite_path.parent),
-            "ucum":
-            discover_vector_dbs("ucum", db_dir=self.ucum.sqlite_path.parent),
-            "icd11":
-            discover_vector_dbs("icd11", db_dir=self.icd11.sqlite_path.parent),
+            "default_embed_model": self.embed_model_id,
+            "snomed": discover_vector_dbs("snomed", db_dir=self.snomed.sqlite_path.parent),
+            "loinc": discover_vector_dbs("loinc", db_dir=self.loinc.sqlite_path.parent),
+            "icd10cm": discover_vector_dbs("icd10cm", db_dir=self.icd10cm.sqlite_path.parent),
+            "icd10pcs": discover_vector_dbs("icd10pcs", db_dir=self.icd10pcs.sqlite_path.parent),
+            "rxnorm": discover_vector_dbs("rxnorm", db_dir=self.rxnorm.sqlite_path.parent),
+            "ucum": discover_vector_dbs("ucum", db_dir=self.ucum.sqlite_path.parent),
+            "icd11": discover_vector_dbs("icd11", db_dir=self.icd11.sqlite_path.parent),
+            "hpo": discover_vector_dbs("hpo", db_dir=self.hpo.sqlite_path.parent),
         }
 
     def warmup(self, load_reranker: bool = DEFAULT_RERANK) -> None:
@@ -383,9 +395,10 @@ class KnowledgeDBClient:
             self.rxnorm.warm_cache()
         if self.ucum.sqlite_path.exists():
             self.ucum.warm_cache()
-        if self.icd11.sqlite_path.exists(
-        ) and self.icd11.vectors.index_path.exists():
+        if self.icd11.sqlite_path.exists() and self.icd11.vectors.index_path.exists():
             self.icd11.warm_cache()
+        if self.hpo.sqlite_path.exists() and self.hpo.vectors.index_path.exists():
+            self.hpo.warm_cache()
         if hasattr(self.embedder, "load"):
             self.embedder.load()
         if load_reranker and hasattr(self.reranker, "load"):
@@ -579,6 +592,32 @@ class KnowledgeDBClient:
             is_leaf=is_leaf,
             exclude_residuals=exclude_residuals,
             exclude_extension=exclude_extension,
+            rerank=rerank,
+            rerank_candidates=rerank_candidates,
+        )
+
+    def query_hpo(
+        self,
+        text: str,
+        k: int = DEFAULT_TOP_K,
+        branch: str | None = None,
+        organ_system: str | None = None,
+        ancestor: str | None = None,
+        leaf_only: bool | None = None,
+        has_xref: bool | None = None,
+        rerank: bool = DEFAULT_RERANK,
+        rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
+        embed_model: str | None = None,
+    ) -> list[dict[str, Any]]:
+        _, service = self._get_service_for_model("hpo", embed_model)
+        return service.query(  # type: ignore[union-attr]
+            text=text,
+            k=k,
+            branch=branch,
+            organ_system=organ_system,
+            ancestor=ancestor,
+            leaf_only=leaf_only,
+            has_xref=has_xref,
             rerank=rerank,
             rerank_candidates=rerank_candidates,
         )
