@@ -58,6 +58,15 @@ Interactive OpenAPI / Swagger UI is available at `http://127.0.0.1:8000/docs`.
   - [`GET /api/v1/icd11/codes/{code}/hierarchy`](#get-apiv1icd11codescodehierarchy)
   - [`GET /api/v1/icd11/entities/{entity_id}`](#get-apiv1icd11entitiesentity_id)
   - [`GET /api/v1/icd11/postcoordination`](#get-apiv1icd11postcoordination)
+- [HL7 Terminology (THO 7.5.0)](#hl7-terminology-tho-750-endpoints)
+  - [`POST /api/v1/hl7/query`](#post-apiv1hl7query-alias-post-hl7query)
+  - [`GET /api/v1/hl7/codesystems/{cs_id}`](#get-apiv1hl7codesystemscs_id)
+  - [`GET /api/v1/hl7/codesystems/{cs_id}/concepts/{code}`](#get-apiv1hl7codesystemscs_idconceptscode)
+  - [`GET /api/v1/hl7/codesystems/{cs_id}/concepts/{code}/hierarchy`](#get-apiv1hl7codesystemscs_idconceptscodehierarchy)
+  - [`GET /api/v1/hl7/valuesets/{vs_id}`](#get-apiv1hl7valuesetsvs_id)
+  - [`GET /api/v1/hl7/valuesets/{vs_id}/expand`](#get-apiv1hl7valuesetsvs_idexpand)
+  - [`GET /api/v1/hl7/v2-tables/{table_id}`](#get-apiv1hl7v2-tablestable_id)
+  - [`GET /api/v1/hl7/oid/{oid_or_uri}`](#get-apiv1hl7oidoid_or_uri)
 - [Error Responses](#error-responses)
 
 ---
@@ -2185,6 +2194,81 @@ Reverse lookup from an external cross-reference (e.g. `ICD-10:Q21.0`, `NCIT:C344
 ### `GET /api/v1/hpo/branches`
 
 List the 7 top-level HPO branches and 23 organ-system sub-branches under `HP:0000118` with term counts.
+
+---
+
+## HL7 Terminology (THO 7.5.0) Endpoints
+
+### `POST /api/v1/hl7/query` (alias: `POST /hl7/query`)
+
+Hybrid semantic + FTS5 + active/selectable-prior search across **23,951** indexed HL7 Terminology (`hl7.terminology` `7.5.0`) records (`935` `CodeSystem` headers, `2,540` `ValueSet` headers, and `20,476` `CodeSystem` concepts) with exact `record_id`, canonical `url`, `oid`, `cs_id#code`, and `code` matching.
+
+**Request Body (`Hl7QueryRequest`)**:
+
+| Field | Type | Default | Description |
+| --- | --- | --- | --- |
+| `text` | `string` | required | English or Traditional Chinese query text, code, `cs_id#code`, URL, or OID |
+| `k` | `integer` | `10` | Number of results (`1`–`100`) |
+| `entry_type` | `string \| null` | `null` | Filter by `'codesystem'`, `'valueset'`, or `'concept'` |
+| `domain` | `string \| null` | `null` | Filter by `'v2'`, `'v3'`, `'cda'`, `'fhir'`, `'unified'`, or `'other'` |
+| `codesystem_id` | `string \| null` | `null` | Filter by `CodeSystem` / resource ID (e.g. `'v3-ActCode'`, `'v2-0001'`) |
+| `valueset_id` | `string \| null` | `null` | Restrict concepts to expanded membership of a `ValueSet` ID |
+| `status` | `string \| null` | `null` | Filter by status (`'active'`, `'retired'`, `'draft'`, `'deprecated'`, `'N'`, `'B'`) |
+| `active_only` | `boolean \| null` | `null` | Filter to active items (`true`) or retired/deprecated items (`false`) |
+| `selectable_only` | `boolean \| null` | `null` | Filter to selectable concepts (`true`) or `notSelectable` grouping nodes (`false`) |
+| `content` | `string \| null` | `null` | Filter by content mode (`'complete'`, `'fragment'`, `'not-present'`, `'compose'`) |
+| `oid` | `string \| null` | `null` | Filter by OID (with or without `urn:oid:` prefix) |
+| `rerank` | `boolean` | `false` | Apply optional second-stage cross-encoder reranking |
+| `rerank_candidates` | `integer` | `40` | Candidate pool size (`1`–`120`) |
+| `embed_model` | `string \| null` | `null` | Optional embedding model ID selecting a specific USearch DB |
+
+---
+
+### `GET /api/v1/hl7/codesystems/{cs_id}`
+
+Inspect a `CodeSystem` by `id` or canonical `url` (metadata, OID, referencing `ValueSet`s, and up to `concept_limit` concepts).
+
+**Query Parameters**: `concept_limit` (`integer`, default `100`, `1`–`500`).
+
+---
+
+### `GET /api/v1/hl7/codesystems/{cs_id}/concepts/{code}`
+
+Inspect a specific concept inside a `CodeSystem`, including properties, multilingual designations, unified `nested` + `subsumedBy` parents/children, and containing `ValueSet`s.
+
+---
+
+### `GET /api/v1/hl7/codesystems/{cs_id}/concepts/{code}/hierarchy`
+
+BFS ancestor/descendant traversal over unified `nested` + `subsumedBy` edges.
+
+**Query Parameters**: `direction` (`'ancestors' | 'descendants' | 'both'`, default `'both'`), `max_depth` (`integer`, default `3`, `1`–`10`), `limit` (`integer`, default `50`, `1`–`500`).
+
+---
+
+### `GET /api/v1/hl7/valuesets/{vs_id}`
+
+Inspect a `ValueSet` by `id` or canonical `url`, including `compose` rules, explicit/filter/exclude counts, `expanded_count`, and `has_external_rules`.
+
+---
+
+### `GET /api/v1/hl7/valuesets/{vs_id}/expand`
+
+Return paginated materialized expansion members for a `ValueSet`.
+
+**Query Parameters**: `filter_text` (`string | null`), `offset` (`integer`, default `0`), `count` (`integer`, default `100`, `1`–`500`).
+
+---
+
+### `GET /api/v1/hl7/v2-tables/{table_id}`
+
+Look up an HL7 v2 table entry from `v2-tables` (accepts `0001`, `1`, or `v2-0001`) with table/CS/VS OIDs, URIs, and `v2-where-used`.
+
+---
+
+### `GET /api/v1/hl7/oid/{oid_or_uri}`
+
+Resolve an OID (with or without `urn:oid:`) or URI across `CodeSystem`, `ValueSet`, and `NamingSystem` records.
 
 ---
 

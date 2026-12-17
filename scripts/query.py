@@ -17,7 +17,7 @@ def main() -> None:
     )
     parser.add_argument("target",
                         choices=("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum",
-                                 "icd11", "hpo"),
+                                 "icd11", "hpo", "hl7"),
                         help="Terminology to query")
     parser.add_argument("text", help="English or Traditional Chinese query text")
     parser.add_argument("-k", type=int, default=10, help="Number of results to return")
@@ -88,6 +88,23 @@ def main() -> None:
                         action="store_true",
                         default=None,
                         help="HPO filter to terms with external xrefs")
+    parser.add_argument("--domain",
+                        default=None,
+                        help="HL7 domain filter (v2, v3, cda, fhir, unified, other)")
+    parser.add_argument("--codesystem-id",
+                        default=None,
+                        help="HL7 CodeSystem ID filter (e.g. v3-ActCode)")
+    parser.add_argument("--valueset-id",
+                        default=None,
+                        help="HL7 ValueSet ID filter restricting concepts to its expansion")
+    parser.add_argument("--active-only",
+                        action="store_true",
+                        default=None,
+                        help="HL7 filter to active items")
+    parser.add_argument("--selectable-only",
+                        action="store_true",
+                        default=None,
+                        help="HL7 filter to selectable concepts")
     parser.add_argument("--embed-model", default=None, help="Embedding model ID / vector DB")
     parser.add_argument("--rerank-model", default=None, help="Reranker model ID to use")
     args = parser.parse_args()
@@ -159,7 +176,7 @@ def main() -> None:
             exclude_extension=args.exclude_extension,
             rerank=args.rerank,
         )
-    else:
+    elif args.target == "hpo":
         results = client.query_hpo(
             text=args.text,
             k=args.k,
@@ -168,6 +185,18 @@ def main() -> None:
             ancestor=args.ancestor,
             leaf_only=args.leaf_only,
             has_xref=args.has_xref,
+            rerank=args.rerank,
+        )
+    else:
+        results = client.query_hl7(
+            text=args.text,
+            k=args.k,
+            entry_type=args.entry_type,
+            domain=args.domain,
+            codesystem_id=args.codesystem_id,
+            valueset_id=args.valueset_id,
+            active_only=args.active_only,
+            selectable_only=args.selectable_only,
             rerank=args.rerank,
         )
     print(json.dumps(results, indent=2, ensure_ascii=False))

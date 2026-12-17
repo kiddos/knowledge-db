@@ -1024,5 +1024,55 @@
       "query": "HP:0000003",
       "expected_any": ["HP:0000003"]
     }
+  ],
+  "hl7": [
+    {
+      "id": "hl7_admin_sex_en",
+      "lang": "en",
+      "query": "Administrative Sex",
+      "expected_any": ["v2-0001", "0001", "AdministrativeSex", "administrative-gender"]
+    },
+    {
+      "id": "hl7_admin_sex_zh",
+      "lang": "zh-TW",
+      "query": "病人行政性別",
+      "expected_any": ["v2-0001", "0001", "AdministrativeSex", "v3-AdministrativeGender"]
+    },
+    {
+      "id": "hl7_emergency_en",
+      "lang": "en",
+      "query": "emergency encounter",
+      "expected_any": ["EMER", "v3-ActEmergencyEncounterCode"]
+    },
+    {
+      "id": "hl7_inpatient_zh",
+      "lang": "zh-TW",
+      "query": "住院就醫",
+      "expected_any": ["IMP", "inpatient", "hospitalized", "ACUTE", "NONAC", "v3-ActInpatientEncounterCode"]
+    },
+    {
+      "id": "hl7_ambulatory_en",
+      "lang": "en",
+      "query": "ambulatory outpatient encounter",
+      "expected_any": ["AMB", "v3-ActAmbulatoryEncounterCode"]
+    },
+    {
+      "id": "hl7_oral_route_zh",
+      "lang": "zh-TW",
+      "query": "口服給藥途徑",
+      "expected_any": ["PO", "v3-RouteOfAdministration", "v3-RouteByMethod", "ORAL"]
+    },
+    {
+      "id": "hl7_exact_code",
+      "lang": "code",
+      "query": "ACCTRECEIVABLE",
+      "expected_any": ["ACCTRECEIVABLE"]
+    },
+    {
+      "id": "hl7_exact_vs",
+      "lang": "code",
+      "query": "snomed-intl-gps",
+      "expected_any": ["snomed-intl-gps"]
+    }
   ]
 }

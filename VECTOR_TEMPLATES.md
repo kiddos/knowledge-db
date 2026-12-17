@@ -28,6 +28,7 @@ During vector index construction, `build_corpus_vectors()` in `src/knowledge_db/
 | **RxNorm** | `rxnorm_summary` | `src/knowledge_db/rxnorm/builder.py` | Active `SAB='RXNORM'` concepts (`SUPPRESS='N'`) |
 | **HPO** | `term_summary` | `src/knowledge_db/hpo/builder.py` | Non-obsolete terms (`not is_obsolete`) |
 | **UCUM** | `ucum_summary` | `src/knowledge_db/ucum/builder.py` | Prefixes, base/derived units, and common clinical/lab units |
+| **HL7** | `hl7_summary` | `src/knowledge_db/hl7/builder.py` | All THO `CodeSystem` headers (`935`), `ValueSet` headers (`2,540`), and `CodeSystem` concepts (`20,476`) |
 
 ---
 
@@ -225,3 +226,43 @@ UCUM common unit {description} ({code})
 
 - `[, symbol {print_symbol}]` is included only when `print_symbol` is non-empty.
 - Case-insensitive codes, unit definitions, flags (`metric`, `arbitrary`, `special`), and comments are reserved for `rerank_doc` and `ucum_fts`.
+
+---
+
+## 9. HL7 Terminology (THO 7.5.0)
+
+- **Builder**: `src/knowledge_db/hl7/builder.py` (`build_hl7_sqlite`)
+- **Table**: `hl7_summary`
+
+`search_doc` uses one of three templates depending on `entry_type`:
+
+### CodeSystem Headers (`codesystem:{cs_id}`)
+
+```text
+HL7 CodeSystem: {title} ({cs_id})[ | Domain: {domain}][ | OID: {oid}]
+[Description: {description[:250]}]
+```
+
+### ValueSet Headers (`valueset:{vs_id}`)
+
+```text
+HL7 ValueSet: {title} ({vs_id})[ | Domain: {domain}][ | OID: {oid}][ | Systems: {sys_1}, ...]
+[Description: {description[:250]}]
+```
+
+### CodeSystem Concepts (`concept:{cs_id}#{code}`)
+
+```text
+{display or code} ({code}) | {cs_title} ({cs_id})
+[Designations: {desig_1}; {desig_2}; ...]
+[Parents: {parent_1}; {parent_2}; ...]
+[Definition: {definition[:250]}]
+```
+
+### Field Rules
+
+- `Domain`: Included when `domain != "other"` (`v2`, `v3`, `cda`, `fhir`, `unified`).
+- `Systems` (ValueSets): Up to `3` distinct included CodeSystem titles/names.
+- `Designations` (Concepts): Up to `6` deduplicated `en` / `zh` designations (excluding `display`). Non-`en`/`zh` designations (e.g., `de`, `nl`, `fr`, `it`, `pl`, `es`, `ru`), full definitions (`<=600` chars), and `v2-where-used` metadata are indexed in `hl7_fts` and included in `rerank_doc`.
+- `Parents` (Concepts): Up to `4` unified parent labels (from both nested `concept.concept` and `subsumedBy` properties).
+- `Description` / `Definition`: Normalized whitespace, word-boundary truncated at `250` characters.

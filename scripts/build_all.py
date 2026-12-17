@@ -14,6 +14,7 @@ from knowledge_db.rxnorm.builder import build_rxnorm_sqlite, build_rxnorm_vector
 from knowledge_db.snomed.builder import build_snomed_sqlite, build_snomed_vectors
 from knowledge_db.ucum.builder import build_ucum_sqlite, build_ucum_vectors
 from knowledge_db.icd11.builder import build_icd11_sqlite, build_icd11_vectors
+from knowledge_db.hl7.builder import build_hl7_sqlite, build_hl7_vectors
 from knowledge_db.hpo.builder import build_hpo_sqlite, build_hpo_vectors
 
 
@@ -22,7 +23,8 @@ def main() -> None:
         description="Build SNOMED-CT, LOINC, and ICD-10-CM knowledge databases.")
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum", "icd11", "hpo"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum", "icd11", "hpo",
+                 "hl7"),
         default="all",
         help="Which knowledge database(s) to build",
     )
@@ -49,8 +51,8 @@ def main() -> None:
     if args.sqlite_only and args.vectors_only:
         parser.error("--sqlite-only and --vectors-only cannot be used together")
 
-    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm", "ucum", "icd11",
-                "hpo") if args.target == "all" else (args.target,))
+    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm", "ucum", "icd11", "hpo",
+                "hl7") if args.target == "all" else (args.target,))
 
     if not args.vectors_only:
         if "loinc" in targets:
@@ -69,6 +71,8 @@ def main() -> None:
             build_icd11_sqlite()
         if "hpo" in targets:
             build_hpo_sqlite()
+        if "hl7" in targets:
+            build_hl7_sqlite()
 
     if not args.sqlite_only:
         embedder = create_embedder(
@@ -119,6 +123,12 @@ def main() -> None:
             )
         if "hpo" in targets:
             build_hpo_vectors(
+                embedder=embedder,
+                batch_size=args.batch_size,
+                chunk_size=args.chunk_size,
+            )
+        if "hl7" in targets:
+            build_hl7_vectors(
                 embedder=embedder,
                 batch_size=args.batch_size,
                 chunk_size=args.chunk_size,

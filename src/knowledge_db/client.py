@@ -11,6 +11,7 @@ from knowledge_db.config import (
     DEFAULT_RERANK_CANDIDATES,
     DEFAULT_TOP_K,
     EMBED_MODEL_ID,
+    HL7_SQLITE_PATH,
     HPO_SQLITE_PATH,
     ICD10CM_SQLITE_PATH,
     ICD10PCS_SQLITE_PATH,
@@ -24,6 +25,7 @@ from knowledge_db.config import (
     resolve_vector_paths,
 )
 from knowledge_db.embeddings import create_embedder, create_reranker
+from knowledge_db.hl7.service import Hl7Service
 from knowledge_db.hpo.service import HpoService
 from knowledge_db.icd10cm.service import Icd10cmService
 from knowledge_db.icd10pcs.service import Icd10pcsService
@@ -68,6 +70,9 @@ class KnowledgeDBClient:
         hpo_sqlite_path: pathlib.Path = HPO_SQLITE_PATH,
         hpo_usearch_path: pathlib.Path | None = None,
         hpo_vectors_path: pathlib.Path | None = None,
+        hl7_sqlite_path: pathlib.Path = HL7_SQLITE_PATH,
+        hl7_usearch_path: pathlib.Path | None = None,
+        hl7_vectors_path: pathlib.Path | None = None,
     ) -> None:
         self.embed_model_id = str(embed_model or getattr(embedder, "model_id", None) or
                                   EMBED_MODEL_ID)
@@ -125,6 +130,12 @@ class KnowledgeDBClient:
             "hpo",
             model_id=self.embed_model_id,
             db_dir=hpo_sqlite_path.parent,
+            for_build=False,
+        )
+        def_hl7_usearch, def_hl7_vectors = resolve_vector_paths(
+            "hl7",
+            model_id=self.embed_model_id,
+            db_dir=hl7_sqlite_path.parent,
             for_build=False,
         )
 
@@ -198,14 +209,21 @@ class KnowledgeDBClient:
             embedder=self.embedder,
             reranker=self.reranker,
         )
+        self.hl7 = Hl7Service(
+            sqlite_path=hl7_sqlite_path,
+            usearch_path=hl7_usearch_path if hl7_usearch_path is not None else def_hl7_usearch,
+            vectors_path=hl7_vectors_path if hl7_vectors_path is not None else def_hl7_vectors,
+            embedder=self.embedder,
+            reranker=self.reranker,
+        )
         self._lock = threading.Lock()
         self._model_bundles: dict[str, tuple[object, SnomedService, LoincService, Icd10cmService,
                                              Icd10pcsService, RxnormService, UcumService,
-                                             Icd11Service, HpoService]] = {
+                                             Icd11Service, HpoService, Hl7Service]] = {
                                                  self.embed_model_id:
                                                      (self.embedder, self.snomed, self.loinc,
                                                       self.icd10cm, self.icd10pcs, self.rxnorm,
-                                                      self.ucum, self.icd11, self.hpo),
+                                                      self.ucum, self.icd11, self.hpo, self.hl7),
                                              }
 
     def _get_service_for_model(
@@ -213,7 +231,7 @@ class KnowledgeDBClient:
         terminology: str,
         embed_model: str | None = None,
     ) -> tuple[str, SnomedService | LoincService | Icd10cmService | Icd10pcsService |
-               RxnormService | UcumService | Icd11Service | HpoService]:
+               RxnormService | UcumService | Icd11Service | HpoService | Hl7Service]:
         target_model = embed_model or self.embed_model_id
         service_map = {
             "snomed": self.snomed,
@@ -224,6 +242,7 @@ class KnowledgeDBClient:
             "ucum": self.ucum,
             "icd11": self.icd11,
             "hpo": self.hpo,
+            "hl7": self.hl7,
         }
         if target_model == self.embed_model_id:
             return target_model, service_map[terminology]
@@ -293,6 +312,12 @@ class KnowledgeDBClient:
                     db_dir=self.hpo.sqlite_path.parent,
                     for_build=False,
                 )
+                hl7_usearch, hl7_vectors = resolve_vector_paths(
+                    "hl7",
+                    model_id=target_model,
+                    db_dir=self.hl7.sqlite_path.parent,
+                    for_build=False,
+                )
                 snomed_svc = SnomedService(
                     sqlite_path=self.snomed.sqlite_path,
                     usearch_path=s_usearch,
@@ -351,8 +376,15 @@ class KnowledgeDBClient:
                     embedder=model_embedder,
                     reranker=self.reranker,
                 )
+                hl7_svc = Hl7Service(
+                    sqlite_path=self.hl7.sqlite_path,
+                    usearch_path=hl7_usearch,
+                    vectors_path=hl7_vectors,
+                    embedder=model_embedder,
+                    reranker=self.reranker,
+                )
                 bundle = (model_embedder, snomed_svc, loinc_svc, icd10cm_svc, icd10pcs_svc,
-                          rxnorm_svc, ucum_svc, icd11_svc, hpo_svc)
+                          rxnorm_svc, ucum_svc, icd11_svc, hpo_svc, hl7_svc)
                 self._model_bundles[target_model] = bundle
 
         idx_map = {
@@ -364,6 +396,7 @@ class KnowledgeDBClient:
             "ucum": 6,
             "icd11": 7,
             "hpo": 8,
+            "hl7": 9,
         }
         return target_model, bundle[idx_map[terminology]]
 
@@ -379,6 +412,7 @@ class KnowledgeDBClient:
             "ucum": discover_vector_dbs("ucum", db_dir=self.ucum.sqlite_path.parent),
             "icd11": discover_vector_dbs("icd11", db_dir=self.icd11.sqlite_path.parent),
             "hpo": discover_vector_dbs("hpo", db_dir=self.hpo.sqlite_path.parent),
+            "hl7": discover_vector_dbs("hl7", db_dir=self.hl7.sqlite_path.parent),
         }
 
     def warmup(self, load_reranker: bool = DEFAULT_RERANK) -> None:
@@ -399,6 +433,8 @@ class KnowledgeDBClient:
             self.icd11.warm_cache()
         if self.hpo.sqlite_path.exists() and self.hpo.vectors.index_path.exists():
             self.hpo.warm_cache()
+        if self.hl7.sqlite_path.exists() and self.hl7.vectors.index_path.exists():
+            self.hl7.warm_cache()
         if hasattr(self.embedder, "load"):
             self.embedder.load()
         if load_reranker and hasattr(self.reranker, "load"):
@@ -618,6 +654,40 @@ class KnowledgeDBClient:
             ancestor=ancestor,
             leaf_only=leaf_only,
             has_xref=has_xref,
+            rerank=rerank,
+            rerank_candidates=rerank_candidates,
+        )
+
+    def query_hl7(
+        self,
+        text: str,
+        k: int = DEFAULT_TOP_K,
+        entry_type: str | None = None,
+        domain: str | None = None,
+        codesystem_id: str | None = None,
+        valueset_id: str | None = None,
+        status: str | None = None,
+        active_only: bool | None = None,
+        selectable_only: bool | None = None,
+        content: str | None = None,
+        oid: str | None = None,
+        rerank: bool = DEFAULT_RERANK,
+        rerank_candidates: int = DEFAULT_RERANK_CANDIDATES,
+        embed_model: str | None = None,
+    ) -> list[dict[str, Any]]:
+        _, service = self._get_service_for_model("hl7", embed_model)
+        return service.query(  # type: ignore[union-attr]
+            text=text,
+            k=k,
+            entry_type=entry_type,
+            domain=domain,
+            codesystem_id=codesystem_id,
+            valueset_id=valueset_id,
+            status=status,
+            active_only=active_only,
+            selectable_only=selectable_only,
+            content=content,
+            oid=oid,
             rerank=rerank,
             rerank_candidates=rerank_candidates,
         )

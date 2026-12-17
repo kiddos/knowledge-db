@@ -305,6 +305,60 @@ class HpoQueryRequest(BaseModel):
     )
 
 
+class Hl7QueryRequest(BaseModel):
+    text: str = Field(..., min_length=1, description="English or Traditional Chinese query text")
+    k: int = Field(DEFAULT_TOP_K, ge=1, le=MAX_TOP_K, description="Number of top matches to return")
+    entry_type: str | None = Field(
+        None,
+        description="Optional entry type filter: 'codesystem', 'valueset', or 'concept'",
+    )
+    domain: str | None = Field(
+        None,
+        description="Optional HL7 domain filter: 'v2', 'v3', 'cda', 'fhir', 'unified', or 'other'",
+    )
+    codesystem_id: str | None = Field(
+        None,
+        description="Optional CodeSystem/resource ID filter, e.g. 'v3-ActCode' or 'v2-0001'",
+    )
+    valueset_id: str | None = Field(
+        None,
+        description="Optional ValueSet ID filter restricting concepts to its expanded membership",
+    )
+    status: str | None = Field(
+        None,
+        description="Optional status filter: 'active', 'retired', 'draft', 'deprecated', 'N', 'B'",
+    )
+    active_only: bool | None = Field(
+        None,
+        description="Filter to active items (True) or inactive/retired/deprecated items (False)",
+    )
+    selectable_only: bool | None = Field(
+        None,
+        description="Filter to selectable concepts (True) or abstract/notSelectable nodes (False)",
+    )
+    content: str | None = Field(
+        None,
+        description=
+        "Optional content mode filter: 'complete', 'fragment', 'not-present', or 'compose'",
+    )
+    oid: str | None = Field(
+        None,
+        description="Optional OID filter (with or without 'urn:oid:' prefix)",
+    )
+    rerank: bool = Field(
+        DEFAULT_RERANK,
+        description="Whether to apply optional second-stage cross-encoder reranking",
+    )
+    rerank_candidates: int = Field(DEFAULT_RERANK_CANDIDATES,
+                                   ge=1,
+                                   le=120,
+                                   description="Candidate pool size for reranker")
+    embed_model: str | None = Field(
+        None,
+        description="Optional embedding model ID selecting a specific built USearch DB",
+    )
+
+
 class QueryResponse(BaseModel):
     terminology: str
     query: str
@@ -387,6 +441,8 @@ def create_app(
                 db.icd11.sqlite_path.exists() and db.icd11.vectors.index_path.exists(),
             "hpo_ready":
                 db.hpo.sqlite_path.exists() and db.hpo.vectors.index_path.exists(),
+            "hl7_ready":
+                db.hl7.sqlite_path.exists() and db.hl7.vectors.index_path.exists(),
             "available_models":
                 db.available_models(),
         }
@@ -406,6 +462,7 @@ def create_app(
             "ucum": db.ucum.stats() if db.ucum.sqlite_path.exists() else None,
             "icd11": db.icd11.stats() if db.icd11.sqlite_path.exists() else None,
             "hpo": db.hpo.stats() if db.hpo.sqlite_path.exists() else None,
+            "hl7": db.hl7.stats() if db.hl7.sqlite_path.exists() else None,
         }
 
     @application.post("/api/v1/snomed/query", response_model=QueryResponse)
@@ -690,6 +747,45 @@ def create_app(
 
     application.add_api_route("/hpo/query",
                               query_hpo,
+                              methods=["POST"],
+                              response_model=QueryResponse)
+
+    @application.post("/api/v1/hl7/query", response_model=QueryResponse)
+    def query_hl7(
+        req: Hl7QueryRequest, db: KnowledgeDBClient = Depends(get_client)) -> QueryResponse:
+        if not req.text.strip():
+            raise HTTPException(status_code=422, detail="text must not be blank")
+        try:
+            results = db.query_hl7(
+                text=req.text,
+                k=req.k,
+                entry_type=req.entry_type,
+                domain=req.domain,
+                codesystem_id=req.codesystem_id,
+                valueset_id=req.valueset_id,
+                status=req.status,
+                active_only=req.active_only,
+                selectable_only=req.selectable_only,
+                content=req.content,
+                oid=req.oid,
+                rerank=req.rerank,
+                rerank_candidates=req.rerank_candidates,
+                embed_model=req.embed_model,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return QueryResponse(
+            terminology="HL7",
+            query=req.text,
+            k=req.k,
+            reranked=req.rerank,
+            embed_model=req.embed_model or db.embed_model_id,
+            count=len(results),
+            results=results,
+        )
+
+    application.add_api_route("/hl7/query",
+                              query_hl7,
                               methods=["POST"],
                               response_model=QueryResponse)
 
@@ -1034,6 +1130,96 @@ def create_app(
         if term is None:
             raise HTTPException(status_code=404, detail=f"HPO term {hp_id!r} not found")
         return term
+
+    @application.get("/api/v1/hl7/codesystems/{cs_id}/concepts/{code}/hierarchy")
+    def get_hl7_concept_hierarchy(
+            cs_id: str,
+            code: str,
+            direction: str = Query("both", pattern="^(ancestors|descendants|both)$"),
+            max_depth: int = Query(3, ge=1, le=10),
+            limit: int = Query(50, ge=1, le=500),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        hier = db.hl7.get_concept_hierarchy(
+            cs_id,
+            code,
+            direction=direction,
+            max_depth=max_depth,
+            limit=limit,
+        )
+        if hier is None:
+            raise HTTPException(status_code=404, detail=f"HL7 concept {cs_id!r}#{code!r} not found")
+        return hier
+
+    @application.get("/api/v1/hl7/codesystems/{cs_id}/concepts/{code}")
+    def get_hl7_concept(
+            cs_id: str,
+            code: str,
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        concept = db.hl7.get_concept(cs_id, code)
+        if concept is None:
+            raise HTTPException(status_code=404, detail=f"HL7 concept {cs_id!r}#{code!r} not found")
+        return concept
+
+    @application.get("/api/v1/hl7/codesystems/{cs_id}")
+    def get_hl7_codesystem(
+            cs_id: str,
+            concept_limit: int = Query(100, ge=1, le=500),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        cs = db.hl7.get_codesystem(cs_id, concept_limit=concept_limit)
+        if cs is None:
+            raise HTTPException(status_code=404, detail=f"HL7 CodeSystem {cs_id!r} not found")
+        return cs
+
+    @application.get("/api/v1/hl7/valuesets/{vs_id}/expand")
+    def expand_hl7_valueset(
+            vs_id: str,
+            filter_text: str | None = Query(None),
+            offset: int = Query(0, ge=0),
+            count: int = Query(100, ge=1, le=500),
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        exp = db.hl7.expand_valueset(
+            vs_id,
+            filter_text=filter_text,
+            offset=offset,
+            count=count,
+        )
+        if exp is None:
+            raise HTTPException(status_code=404, detail=f"HL7 ValueSet {vs_id!r} not found")
+        return exp
+
+    @application.get("/api/v1/hl7/valuesets/{vs_id}")
+    def get_hl7_valueset(
+            vs_id: str,
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        vs = db.hl7.get_valueset(vs_id)
+        if vs is None:
+            raise HTTPException(status_code=404, detail=f"HL7 ValueSet {vs_id!r} not found")
+        return vs
+
+    @application.get("/api/v1/hl7/v2-tables/{table_id}")
+    def get_hl7_v2_table(
+            table_id: str,
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        tbl = db.hl7.lookup_v2_table(table_id)
+        if tbl is None:
+            raise HTTPException(status_code=404, detail=f"HL7 v2 table {table_id!r} not found")
+        return tbl
+
+    @application.get("/api/v1/hl7/oid/{oid_or_uri:path}")
+    def lookup_hl7_oid(
+            oid_or_uri: str,
+            db: KnowledgeDBClient = Depends(get_client),
+    ) -> dict[str, Any]:
+        res = db.hl7.lookup_oid(oid_or_uri)
+        if res is None:
+            raise HTTPException(status_code=404, detail=f"No HL7 resource found for {oid_or_uri!r}")
+        return res
 
     return application
 

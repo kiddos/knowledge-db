@@ -60,6 +60,12 @@ HPO_SQLITE_PATH = HPO_DB_DIR / "hpo_20261209.sqlite"
 HPO_USEARCH_PATH = HPO_DB_DIR / "hpo_20261209.usearch"
 HPO_VECTORS_PATH = HPO_DB_DIR / "hpo_20261209.vectors.f16.npy"
 
+HL7_DATA_DIR = ROOT_DIR / "HL7" / "data"
+HL7_DB_DIR = ROOT_DIR / "HL7" / "db"
+HL7_SQLITE_PATH = HL7_DB_DIR / "hl7_7.5.0.sqlite"
+HL7_USEARCH_PATH = HL7_DB_DIR / "hl7_7.5.0.usearch"
+HL7_VECTORS_PATH = HL7_DB_DIR / "hl7_7.5.0.vectors.f16.npy"
+
 MODELS_DIR = pathlib.Path(os.environ.get("KNOWLEDGE_DB_MODELS_DIR", str(ROOT_DIR / "models")))
 
 DEFAULT_EMBED_MODEL_ID = "Alibaba-NLP/gte-multilingual-base"
@@ -156,6 +162,14 @@ HPO_RERANK_INSTRUCTION = (
     "Determine whether the HPO term, synonyms, and clinical definition accurately represent "
     "the phenotypic abnormality, inheritance mode, or clinical feature in the user query "
     "(supporting English and Traditional Chinese).")
+HL7_QUERY_INSTRUCTION = (
+    "Given an HL7 FHIR terminology, CodeSystem, ValueSet, v2 table, v3 act/role code, "
+    "or clinical interoperability concept query (in English or Traditional Chinese), retrieve "
+    "the matching HL7 CodeSystem, ValueSet, or coded concept.")
+HL7_RERANK_INSTRUCTION = (
+    "Determine whether the HL7 CodeSystem, ValueSet, or coded concept accurately matches "
+    "the interoperability terminology, table, value set, or coded meaning requested in the "
+    "user query (supporting English and Traditional Chinese).")
 
 _TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
     "snomed": ("snomed_20261201", SNOMED_DB_DIR),
@@ -166,6 +180,7 @@ _TERMINOLOGY_DB_DEFAULTS: dict[str, tuple[str, pathlib.Path]] = {
     "ucum": ("ucum_2.3", UCUM_DB_DIR),
     "icd11": ("icd11_20261212", ICD11_DB_DIR),
     "hpo": ("hpo_20261209", HPO_DB_DIR),
+    "hl7": ("hl7_7.5.0", HL7_DB_DIR),
 }
 
 

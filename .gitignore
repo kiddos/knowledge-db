@@ -29,6 +29,8 @@ ICD11/data/
 ICD11/db/
 HPO/data/
 HPO/db/
+HL7/data/
+HL7/db/
 *.sqlite
 *.sqlite.tmp
 *.usearch

@@ -12,6 +12,7 @@ from huggingface_hub import CommitOperationAdd, HfApi
 
 from knowledge_db.config import (
     EMBED_MODEL_ID,
+    HL7_SQLITE_PATH,
     HPO_SQLITE_PATH,
     ICD10CM_SQLITE_PATH,
     ICD10PCS_SQLITE_PATH,
@@ -36,6 +37,7 @@ _SQLITE_PATHS: dict[str, pathlib.Path] = {
     "ucum": UCUM_SQLITE_PATH,
     "icd11": ICD11_SQLITE_PATH,
     "hpo": HPO_SQLITE_PATH,
+    "hl7": HL7_SQLITE_PATH,
 }
 
 
@@ -113,7 +115,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum", "icd11", "hpo"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "ucum", "icd11", "hpo",
+                 "hl7"),
         default="all",
         help="Which terminology database(s) to upload (default: all)",
     )
@@ -191,8 +194,8 @@ def main() -> None:
     if args.all_models and args.embed_model is not None:
         parser.error("--all-models and --embed-model cannot be used together")
 
-    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm", "ucum", "icd11",
-                "hpo") if args.target == "all" else (args.target,))
+    targets = (("loinc", "snomed", "icd10cm", "icd10pcs", "rxnorm", "ucum", "icd11", "hpo",
+                "hl7") if args.target == "all" else (args.target,))
     files = collect_db_files(
         targets=targets,
         embed_model=args.embed_model,

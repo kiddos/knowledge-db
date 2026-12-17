@@ -20,7 +20,7 @@ def evaluate_suite(
     cases: dict[str, list[dict[str, Any]]],
     k: int = 10,
     rerank: bool = DEFAULT_RERANK,
-    targets: tuple[str, ...] = ("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "hpo"),
+    targets: tuple[str, ...] = ("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "hpo", "hl7"),
 ) -> dict[str, Any]:
     summary: dict[str, Any] = {}
     if "snomed" in targets:
@@ -35,6 +35,8 @@ def evaluate_suite(
         client.rxnorm._ensure_loaded()
     if "hpo" in targets:
         client.hpo._ensure_loaded()
+    if "hl7" in targets:
+        client.hl7._ensure_loaded()
     if hasattr(client.embedder, "load"):
         client.embedder.load()
     if rerank and hasattr(client.reranker, "load"):
@@ -61,6 +63,8 @@ def evaluate_suite(
                 res = client.query_icd10pcs(case["query"], k=k, rerank=rerank)
             elif domain == "hpo":
                 res = client.query_hpo(case["query"], k=k, rerank=rerank)
+            elif domain == "hl7":
+                res = client.query_hl7(case["query"], k=k, rerank=rerank)
             else:
                 res = client.query_rxnorm(case["query"], k=k, rerank=rerank)
             dt_ms = (time.monotonic() - t0) * 1000.0
@@ -80,7 +84,7 @@ def evaluate_suite(
             top_label = ""
             if res:
                 top_label = (res[0].get("preferred_term") or res[0].get("long_common_name") or
-                             res[0].get("desc") or res[0].get("long_desc") or
+                             res[0].get("desc") or res[0].get("long_desc") or res[0].get("title") or
                              res[0].get("name", ""))
             details.append({
                 "id": case["id"],
@@ -116,7 +120,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--target",
-        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "hpo"),
+        choices=("all", "snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "hpo", "hl7"),
         default="all",
     )
     parser.add_argument("-k", type=int, default=10)
@@ -129,8 +133,8 @@ def main() -> None:
     parser.add_argument("--rerank-model", default=None, help="Reranker model ID to use")
     args = parser.parse_args()
 
-    targets = (("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm",
-                "hpo") if args.target == "all" else (args.target,))
+    targets = (("snomed", "loinc", "icd10cm", "icd10pcs", "rxnorm", "hpo",
+                "hl7") if args.target == "all" else (args.target,))
     cases = json.loads(args.suite.read_text(encoding="utf-8"))
     client = KnowledgeDBClient(embed_model=args.embed_model, rerank_model=args.rerank_model)
     report = evaluate_suite(client, cases, k=args.k, rerank=args.rerank, targets=targets)
